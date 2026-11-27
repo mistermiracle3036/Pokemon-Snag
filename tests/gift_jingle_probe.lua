@@ -301,7 +301,13 @@ do
       stage = function() return w.z end, setStage = function(v) w.z = v end,
       giveKingpinBall = function() return w.env.Bag.add(w.save, "KINGPIN_BALL", 1) == true end } }
   end
-  local w = payOnce("kingpin", body, extra, "KINGPIN_BALL", 1, { "kingpinIssued" })
+  -- 0.17.34: the FOREMAN promises it; nothing goes in the
+  -- BAG here (it is lent for PROTON's fight, tests/review_1217_probe.lua),
+  -- so a full BAG cannot stop the job, and the line keeps its jingle.
+  local w = world(extra); w.full.ALL = true; w.run(body)
+  check("kingpin: nothing in the BAG at the FOREMAN", w.n("KINGPIN_BALL"), 0)
+  check("kingpin: issued even with a full BAG", w.flags.kingpinIssued, true)
+  check("kingpin: jingle kept", w.take():find("G:KINGPIN_BALL:", 1, true) ~= nil, true)
   w = world(extra); w.run(body)
   check("kingpin: pages", w.take(), "T:FOREMAN: Old crew.\nMAHOGANY base. / T:They boxed thunder\nBuyer pays tonight"
     .. " / G:KINGPIN_BALL:One KINGPIN BALL.\nIt does not miss.")

@@ -108,6 +108,94 @@ do
   check("no Day-Care in the save: nothing found, no error", none.I.inDayCare(function() return true end), nil)
 end
 
+------------------------------------------------------------------ the KINGPIN BALL, PROTON's fight only (0.17.34)
+do
+  local body = section("    function Z.giveKingpinBall()",
+    "    -- 0.17.32: the job's bird, if it is in the Day-Care.")
+  local function world(o)
+    o = o or {}
+    local store = { g2_zapdos_kingpin_issued = o.issued ~= false }
+    local save = { inventory = { KINGPIN_BALL = o.held } }
+    local Z = { PROTON_NAME = "SNAG_ZAPDOS_PROTON", PROTON = 4, CAUGHT = 5,
+      battleActive = o.inFight or false, battleName = o.inFight and "SNAG_ZAPDOS_PROTON" or nil }
+    function Z.kingpinIssued() return store.g2_zapdos_kingpin_issued == true end
+    function Z.stage() return o.stage or 4 end
+    local env = setmetatable({ Z = Z, mod = { game = { save = save, data = {} } },
+      Bag = {
+        add = function(s, id, n)
+          if o.full then return false end
+          s.inventory[id] = (s.inventory[id] or 0) + n; return true
+        end,
+        remove = function(s, id, n)
+          s.inventory[id] = (s.inventory[id] or 0) - n
+          if s.inventory[id] <= 0 then s.inventory[id] = nil end
+        end,
+      } }, { __index = _G })
+    local chunk = assert(loadstring(body, "=kingpin")); setfenv(chunk, env); chunk()
+    return Z, save
+  end
+  local Z, save = world({ inFight = true })
+  Z.syncKingpin()
+  check("PROTON's fight: one KINGPIN in the BAG", save.inventory.KINGPIN_BALL, 1)
+  Z.syncKingpin()
+  check("PROTON's fight, synced twice: still one", save.inventory.KINGPIN_BALL, 1)
+  Z.battleActive, Z.battleName = false, nil
+  Z.syncKingpin()
+  check("fight over, unused: gone from the BAG", save.inventory.KINGPIN_BALL, nil)
+  Z, save = world({ held = 1 })
+  Z.syncKingpin()
+  check("old save holding one, outside the fight: taken back", save.inventory.KINGPIN_BALL, nil)
+  Z, save = world({ held = 3, inFight = true })
+  Z.syncKingpin()
+  check("more than one somehow: trimmed to one in the fight", save.inventory.KINGPIN_BALL, 1)
+  Z, save = world({ inFight = true, issued = false })
+  Z.syncKingpin()
+  check("not issued by the FOREMAN yet: none", save.inventory.KINGPIN_BALL, nil)
+  Z, save = world({ inFight = true, stage = 5 })
+  Z.syncKingpin()
+  check("ZAPDOS already caught: none", save.inventory.KINGPIN_BALL, nil)
+  Z, save = world({})
+  Z.battleActive, Z.battleName = true, "SNAG_ZAPDOS_GRUNT_M"
+  Z.syncKingpin()
+  check("another Rocket's fight: none", save.inventory.KINGPIN_BALL, nil)
+end
+
+do -- thrown at CROBAT: blocked and returned; at ZAPDOS: a normal snag
+  local body = "local BattleState = {}\n"
+    .. section("      BattleState.throwBallAtTrainer = function(self, itemId)",
+      "        return err\n      end\n")
+    .. "        return err\n      end\nreturn BattleState\n"
+  local function throw(species, protonFight)
+    local calls, refunds = {}, 0
+    local env = setmetatable({
+      SNAG_BALL_TIERS = { SNAG_BALL = true, KINGPIN_BALL = true },
+      Bag = { add = function() refunds = refunds + 1; return true end },
+      mod = { game = { data = {} } },
+      Z = { battleActive = protonFight, battleName = protonFight and "SNAG_ZAPDOS_PROTON" or nil,
+        PROTON_NAME = "SNAG_ZAPDOS_PROTON" },
+      originals = {
+        throwBallAtTrainer = function() calls[#calls + 1] = "block" end,
+        useItem = function(self) calls[#calls + 1] = "useItem"; self.ballThrow = { caught = true } end,
+      },
+    }, { __index = _G })
+    local chunk = assert(loadstring(body, "=throw2")); setfenv(chunk, env)
+    local BS = chunk()
+    local state = { battle = { trainer = {}, enemy = { species = species } }, queue = {}, save = {} }
+    BS.throwBallAtTrainer(state, "KINGPIN_BALL")
+    return table.concat(calls, ","), refunds, #state.queue
+  end
+  local c, r, q = throw("CROBAT", true)
+  check("KINGPIN at CROBAT: the game's block", c, "block")
+  check("KINGPIN at CROBAT: the BALL comes back", r, 1)
+  check("KINGPIN at CROBAT: nothing caught", q, 0)
+  c, r, q = throw("ZAPDOS", true)
+  check("KINGPIN at PROTON's ZAPDOS: thrown", c, "useItem")
+  check("KINGPIN at PROTON's ZAPDOS: no refund", r, 0)
+  check("KINGPIN at PROTON's ZAPDOS: snag queued", q, 1)
+  c, r = throw("ZAPDOS", false)
+  check("KINGPIN at a ZAPDOS outside PROTON's fight: blocked", c .. ":" .. r, "block:1")
+end
+
 print(("%d passed, %d failed"):format(passes, fails))
 print(fails == 0 and "ALL PASS" or "FAILED")
 os.exit(fails == 0 and 0 or 1)

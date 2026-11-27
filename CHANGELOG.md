@@ -1,3 +1,13 @@
+## 0.17.34 - The KINGPIN BALL is for the ZAPDOS (private test)
+
+**New in 0.17.34:** the FOREMAN still promises you the KINGPIN BALL, but it
+now only appears in your BALL pocket during PROTON's fight. Thrown at his
+CROBAT or WEEZING, it is blocked and comes straight back; it catches the
+ZAPDOS as before. If the fight ends without it being used, it leaves your
+BAG and is there again next time. It can no longer be wasted on another
+POKEMON, so the ZAPDOS job can always be finished. A KINGPIN BALL already in
+your BAG from an earlier version is taken back into the job.
+
 ## 0.17.33 - The crate waits (private test)
 
 **New in 0.17.33:** if you go back to PROTON while the ZAPDOS is in the

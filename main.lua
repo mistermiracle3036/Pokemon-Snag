@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.33"
+  local VERSION = "0.17.34"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -2149,8 +2149,36 @@ return function(mod)
       local game = mod.game
       local save, data = game and game.save, game and game.data
       if not (save and save.inventory and data) then return false end
-      -- gift_jingle: exempt (helper: the caller plays the line through GiftLine.say)
+      -- gift_jingle: exempt (a job tool lent for PROTON's fight only, see Z.syncKingpin)
       return Bag.add(save, "KINGPIN_BALL", 1, data) == true
+    end
+
+    ------------------------------------------------------------------
+    -- THE KINGPIN BALL EXISTS ONLY IN PROTON'S FIGHT (0.17.34).
+    --  Before, the FOREMAN put it in the BAG, where it caught
+    -- anything; thrown at any other POKEMON it was gone and the ZAPDOS job
+    -- could never end. Now one rule, checked whenever the world settles:
+    -- the BAG holds exactly one KINGPIN BALL while PROTON's fight is on and
+    -- the ZAPDOS is not yet caught, and none at any other time. Thrown at
+    -- CROBAT or WEEZING it is blocked and returned (throwBallAtTrainer).
+    -- An old save that holds one has it taken back here and gets it again
+    -- in the fight; one already thrown away elsewhere is lent again too.
+    ------------------------------------------------------------------
+    function Z.kingpinWanted()
+      return Z.battleActive == true and Z.battleName == Z.PROTON_NAME
+        and Z.kingpinIssued() and Z.stage() == Z.PROTON
+    end
+    function Z.syncKingpin()
+      local game = mod.game
+      local save, data = game and game.save, game and game.data
+      if not (save and save.inventory and data) then return end
+      local held = tonumber(save.inventory.KINGPIN_BALL) or 0
+      local want = Z.kingpinWanted() and 1 or 0
+      if held > want then
+        Bag.remove(save, "KINGPIN_BALL", held - want, data)
+      elseif held < want then
+        Z.giveKingpinBall()
+      end
     end
 
     -- 0.17.32: the job's bird, if it is in the Day-Care.
@@ -3873,9 +3901,18 @@ return function(mod)
       pcall(F.officerLine, (world and world.text) or (data and data.gen2Text))
     end)
 
+    -- 0.17.34: outside PROTON's fight the BAG holds no
+    -- KINGPIN BALL; checked on load and on every map entry, so a fight that
+    -- ended without its battle.ended (a crash, a reset) cannot leave one.
+    mod.events:on("map.entered", function()
+      local ok, err = pcall(Z.syncKingpin)
+      if not ok then errs("KINGPIN SYNC\n%s", tostring(err)) end
+    end)
+
     mod.events:on("game.ready", function(p)
       local game = p and p.game
       pcall(F.officerLine, game and game.data and game.data.gen2Text)
+      pcall(Z.syncKingpin)
       local kantoBalls = mod.find("kanto_balls")
       local api = kantoBalls and kantoBalls.exports
       if api and type(api.requestBallSlots) == "function" then
@@ -4692,11 +4729,11 @@ return function(mod)
               GiftLine.pages({ line })
               return
             end
-            if not Z.giveKingpinBall() then
-              mod.world:queueScript({ { "text",
-                "FOREMAN: BAG full.\nClear BALL space." } })
-              return
-            end
+            -- 0.17.34:
+            --  the BALL is
+            -- promised here and handed over when PROTON's fight starts
+            -- (Z.syncKingpin). Nothing goes in the BAG now, so a full BAG
+            -- can no longer stop the job; the line keeps its jingle.
             Z.setKingpinIssued(true)
             Z.setStage(Z.GRUNT_M)
             GiftLine.say(mod, "KINGPIN_BALL", line)
@@ -5531,6 +5568,8 @@ return function(mod)
         if Z.battleName == Z.PROTON_NAME then
           ctx.vip = true
         end
+        -- 0.17.34: the KINGPIN BALL is handed over as PROTON's fight begins.
+        Z.syncKingpin()
       elseif npc and npc.def and npc.def.name == S.FOE_NAME
           and S.currentKey() == npc.def.sewerKey then
         S.battleActive = true
@@ -5839,7 +5878,14 @@ return function(mod)
         -- unconditional catch never runs on a guarded target -- and the
         -- KINGPIN, which has no reissue, comes back too.
         local guarded = self.battle and self.battle.enemy
-        if guarded and guarded.snagGuard then
+        -- 0.17.34: the KINGPIN BALL is for PROTON's ZAPDOS
+        -- only. At anything else it takes the same path as a guarded
+        -- target: the game's own block ("The trainer blocked the BALL!"),
+        -- turn spent, the BALL put back.
+        local kingpinMiss = itemId == "KINGPIN_BALL"
+          and not (guarded and guarded.species == "ZAPDOS"
+            and Z.battleActive and Z.battleName == Z.PROTON_NAME)
+        if guarded and (guarded.snagGuard or kingpinMiss) then
           local result = originals.throwBallAtTrainer(self, itemId)
           local game = mod.game
           if self.save and game and game.data then
@@ -6062,6 +6108,8 @@ return function(mod)
         local obj = actor and objectNamed(world, actor.map, zapdosName)
         Z.battleActive = false
         Z.battleName = nil
+        -- 0.17.34: an unused KINGPIN BALL leaves with the fight.
+        Z.syncKingpin()
         if zapdosName == Z.GRUNT_M_NAME and battleResult == "win" then
           Z.setStage(Z.GRUNT_F)
           if obj then obj.trainer = nil end
@@ -7378,6 +7426,7 @@ return function(mod)
         local save = ctx.save
         local inv, order, stacks = copy(save.inventory), copy(save.bagOrder),
           copy(save.bagStacks)
+        -- gift_jingle: exempt (a trial add, undone on the next lines: room check only)
         local ok = Bag.add(save, "SNAG_BALL", QUEST_REWARD_BALLS, data) == true
         save.inventory = restore(save.inventory, inv)
         save.bagOrder = restore(save.bagOrder, order)
