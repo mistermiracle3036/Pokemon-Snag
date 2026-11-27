@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.32"
+  local VERSION = "0.17.33"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -4991,11 +4991,15 @@ return function(mod)
       -- dispatch would re-enter Z.finishSell/finishRelease and only repeat
       -- their own dead line.  Both roads out of a lost bird end here.
       -- 0.17.32: a bird in the Day-Care is not lost, and
-      -- cannot be settled until it is back; the scene stays silent, as
-      -- PROTON is written. CONFIRM: a line for this case
-      -- is still open (2026-11-27).
+      -- cannot be settled until it is back. 0.17.33: one narrated page,
+      -- approved 2026-11-27: locked.
       if not Z.findJobMon() then
-        if Z.inDayCare() then return true end
+        if Z.inDayCare() then
+          mod.world:queueScript({
+            { "text", "The crate waits.\nBring the bird." },
+          })
+          return true
+        end
         return Z.openLost()
       end
       local pending = Z.outcome()

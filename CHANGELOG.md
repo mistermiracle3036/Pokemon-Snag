@@ -1,3 +1,8 @@
+## 0.17.33 - The crate waits (private test)
+
+**New in 0.17.33:** if you go back to PROTON while the ZAPDOS is in the
+Day-Care, the scene now tells you so: "The crate waits. / Bring the bird."
+
 ## 0.17.32 - Fixes from two outside reviews (private test)
 
 **New in 0.17.32:** a batch of fixes found by two outside code reviews.
