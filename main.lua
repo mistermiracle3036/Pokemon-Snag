@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.34"
+  local VERSION = "0.17.35"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -4722,11 +4722,14 @@ return function(mod)
           -- that page carries the jingle (a full pocket answers in its place).
           onDone = function()
             local line = "One KINGPIN BALL.\nIt does not miss."
+            -- 0.17.35: his own line, added here
+            -- (2026-11-27): locked.
+            local save = "Save that BALL.\nIt is for ZAPDOS."
             if Z.kingpinIssued() then
               if Z.stage() == Z.NONE then
                 Z.setStage(Z.GRUNT_M)
               end
-              GiftLine.pages({ line })
+              GiftLine.pages({ line, save })
               return
             end
             -- 0.17.34:
@@ -4736,7 +4739,9 @@ return function(mod)
             -- can no longer stop the job; the line keeps its jingle.
             Z.setKingpinIssued(true)
             Z.setStage(Z.GRUNT_M)
-            GiftLine.say(mod, "KINGPIN_BALL", line)
+            GiftLine.say(mod, "KINGPIN_BALL", line, function()
+              GiftLine.pages({ save })
+            end)
           end,
         })
         return true

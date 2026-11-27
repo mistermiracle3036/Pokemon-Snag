@@ -310,11 +310,12 @@ do
   check("kingpin: jingle kept", w.take():find("G:KINGPIN_BALL:", 1, true) ~= nil, true)
   w = world(extra); w.run(body)
   check("kingpin: pages", w.take(), "T:FOREMAN: Old crew.\nMAHOGANY base. / T:They boxed thunder\nBuyer pays tonight"
-    .. " / G:KINGPIN_BALL:One KINGPIN BALL.\nIt does not miss.")
+    .. " / G:KINGPIN_BALL:One KINGPIN BALL.\nIt does not miss. / T:Save that BALL.\nIt is for ZAPDOS.")
   check("kingpin: stage moved", w.z, 1)
   w.z = 0; w.run(body)
   check("kingpin already issued: same pages, no jingle", w.take(),
-    "T:FOREMAN: Old crew.\nMAHOGANY base. / T:They boxed thunder\nBuyer pays tonight / T:One KINGPIN BALL.\nIt does not miss.")
+    "T:FOREMAN: Old crew.\nMAHOGANY base. / T:They boxed thunder\nBuyer pays tonight / T:One KINGPIN BALL.\nIt does not miss."
+    .. " / T:Save that BALL.\nIt is for ZAPDOS.")
   check("kingpin already issued: stage moved", w.z, 1)
 end
 

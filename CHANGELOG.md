@@ -1,3 +1,8 @@
+## 0.17.35 - "Save that BALL." (private test)
+
+**New in 0.17.35:** when the FOREMAN promises you the KINGPIN BALL, he now
+adds "Save that BALL. / It is for ZAPDOS."
+
 ## 0.17.34 - The KINGPIN BALL is for the ZAPDOS (private test)
 
 **New in 0.17.34:** the FOREMAN still promises you the KINGPIN BALL, but it
