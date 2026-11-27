@@ -93,7 +93,19 @@ do
   check("turn-in, full bag: the script ends", t.run("turn_in_meowth"), "end")
   check("turn-in, full bag: MEOWTH kept", t.state(), "party=2 balls=nil check=nil")
   check("turn-in, full bag: the engine's bag-full text", t.said[1], "ENGINE BAG FULL")
-  check("turn-in, full bag: the picker never opened", t.asked, false)
+  -- 0.17.32: the room check runs after the MEOWTH is picked (so a player
+  -- without one still reaches the rematch offer), and never changes the bag.
+  check("turn-in, full bag: checked after the pick", t.asked, true)
+  t = setup({ pick = "other" }); t.full = true
+  check("turn-in, no MEOWTH and a full bag: script carries on to the rematch offer", t.run("turn_in_meowth"), nil)
+  check("turn-in, no MEOWTH and a full bag: refused, nothing taken", t.state(), "party=2 balls=nil check=false")
+  t = setup({ pick = "meowth", balls = 98 })
+  local before = t.save.inventory
+  t.full = false
+  t.run("turn_in_meowth")
+  check("turn-in, room check leaves the stack untouched", t.save.inventory.SNAG_BALL, 98)
+  check("turn-in, room check keeps the same inventory table", t.save.inventory == before, true)
+  t = setup({ pick = "meowth" }); t.full = true
   t.full = false
   t.run("turn_in_meowth")
   check("turn-in, then room: taken once", t.state(), "party=1 balls=nil check=true")

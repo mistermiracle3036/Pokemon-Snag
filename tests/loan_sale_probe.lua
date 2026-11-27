@@ -122,7 +122,8 @@ local OFFER = "That's one of the\nADOPTION ones? / Special, those.\nNot from her
 
 do -- every page fits the box
   -- menu replies are wrapped by the menu itself, not by the text box
-  for line in (body:gsub('reply = "[^"]*"', "")):gmatch('"([^"]-)"') do
+  -- module paths for require are not dialogue (0.17.32: the Day-Care wrap)
+  for line in (body:gsub('reply = "[^"]*"', ""):gsub('require, "[^"]*"', "")):gmatch('"([^"]-)"') do
     if line:find("\\n", 1, true) or #line > 12 then
       local segs = 0
       for seg in (line .. "\\n"):gmatch("(.-)\\n") do

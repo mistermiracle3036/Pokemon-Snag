@@ -72,6 +72,10 @@ local function setup(opts)
         if done then done() end
       end,
       afterMenu = function() st.after = st.after + 1 end,
+      inDayCare = function(match) -- 0.17.32; covered in held_item_probe
+        local dc = opts.dayCare
+        if dc and match(dc) then return dc end
+      end,
       reissued = function(gave, done) -- 0.17.22; the real one is in gift_jingle_probe
         if gave then st.said[#st.said + 1] = "RECEIVED" end
         done()
@@ -205,6 +209,17 @@ do -- thief: stolen (stage DONE by capture), then sold/released before showing
   check("stolen and gone: job closed", t.rewarded, true)
   check("stolen and gone: no fee", balls(t), 1)
   check("stolen and gone: proofPaid false", t.F.facts().proofPaid, false)
+end
+
+do -- 0.17.32: stolen, then put in the Day-Care -- still owned
+  local t = setup({ dayCare = { species = "MEOWTH", storyId = RUI, snagged = true } })
+  t.F.talk(); t.choose("accept")
+  t.stage = 2
+  t.said = {}
+  t.F.talk()
+  check("Day-Care Meowth: job NOT closed", t.rewarded, false)
+  check("Day-Care Meowth: his existing page", t.said[#t.said], "Bring her MEOWTH.\nShow it to me.")
+  check("Day-Care Meowth: no fee yet", balls(t), 1)
 end
 
 do -- Meowth in a PC box is not shown

@@ -242,6 +242,7 @@ do
   local function zap(opts)
     opts.env = function(w)
       return { Z = { setResolved = function(v) w.resolved = v end,
+        setOutcome = function(v) w.outcome = v end,
         findJobMon = function()
           for i, mon in ipairs(w.save.party) do if mon == w.target then return mon, "party", i end end
         end } }
@@ -263,6 +264,18 @@ do
     check("ZAPDOS sell, second payment has no room: stalls", p.env.Z.finishSell(), false)
     check("ZAPDOS sell, second payment has no room: item back on the bird", p.target.item .. ":" .. p.inv.BERRY, "BERRY:0")
     check("ZAPDOS sell, second payment has no room: bird kept", #p.save.party, 2)
+    -- 0.17.32: both halves or neither
+    check("ZAPDOS sell, second payment has no room: the twenty SNAG BALLs taken back", p.inv.SNAG_BALL, 0)
+    check("ZAPDOS sell, second payment has no room: no paid flag", p.store.g2_zapdos_sell_snag_paid, nil)
+    local m = zap({ item = "FLOWER_MAIL" })
+    check("settle SELL refused with MAIL: false", m.env.Z.settle("SELL"), false)
+    check("settle SELL refused with MAIL: outcome not kept, KEEP stays open", m.outcome, nil)
+    local o = zap({}); o.store.g2_zapdos_sell_snag_paid = true; o.full = { HEIST_BALL = true }
+    check("settle SELL on an old save with one half paid: refused", o.env.Z.settle("SELL"), false)
+    check("settle SELL on an old save with one half paid: outcome kept", o.outcome, "SELL")
+    local ok = zap({})
+    check("settle SELL: completes", ok.env.Z.settle("SELL"), true)
+    check("settle SELL: paid once", ok.state(), "party=1 item=nil bagItem=nil balls=20")
     p.full = nil
     check("ZAPDOS sell, second payment, then room: completes", p.env.Z.finishSell(), true)
     check("ZAPDOS sell, second payment, then room: each paid once", p.state() .. " heist=" .. p.inv.HEIST_BALL, "party=1 item=nil bagItem=1 balls=20 heist=10")

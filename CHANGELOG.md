@@ -1,3 +1,31 @@
+## 0.17.32 - Fixes from two outside reviews (private test)
+
+**New in 0.17.32:** a batch of fixes found by two outside code reviews.
+Nothing you have been asked to approve changes; no new lines.
+
+- **Stolen POKEMON survive the Day-Care.** Taking one back out used to
+  wipe what made it stolen, so a fence would no longer buy it and a job
+  target stopped counting. A job's target or RUI's MEOWTH left in the
+  Day-Care is no longer treated as lost either.
+- **Snags with a full PC.** On Gold, Silver and Crystal, if one snag filled
+  your last free space, the next throw in the same fight could take the
+  trainer's POKEMON away with nothing stored. A second snag in one fight now
+  also turns a transformed DITTO back into a DITTO.
+- **The ZAPDOS ending.** A refused sale or release no longer locks you into
+  that choice, and a sale with no room for the HEIST BALLs no longer hands
+  over the twenty SNAG BALLs anyway.
+- **Fence sales** take nothing if the POKEMON cannot actually leave.
+- The ROUTE 36 fence, PROTON and a repeat-job target now turn to face you.
+- In the fighting pit, a spectator no longer stands on top of another one,
+  and the ring hand only offers to let you out from inside the ring.
+- The lass on ROUTE 29 can always be battled while the job is open.
+- Olivine's target steps aside if someone is on its spot.
+- **Red, Blue and Yellow:** the ROUTE 24 recruiter gives the first SNAG BALL
+  before marking the job started, checks for room for your five-Ball reward
+  only once you hand over the MEOWTH (so the rematch offer still works), and
+  no longer piles up copies of himself on ROUTE 24. "...was caught!" waits
+  for A again, and trainer battles that pick your lead keep that choice.
+
 ## 0.17.31 - Credits in the Pokedex (private test)
 
 **New in 0.17.31:** with **UI Theme** set to DEX+WATCH, START, then

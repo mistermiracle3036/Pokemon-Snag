@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.31"
+  local VERSION = "0.17.32"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -339,11 +339,78 @@ return function(mod)
       return true, held
     end
 
+    -- 0.17.32: turn a speaker to face the player, the same
+    -- way every other Snag NPC already does (NPCs talk and turn).
+    -- The Route 36 fence, PROTON and the repeat-job mark never did.
+    function I.faceMe(mapId, name)
+      local cur = mod.world:current()
+      local opposite = { up = "down", down = "up", left = "right", right = "left" }
+      local h = mod.world:npc(mapId, name)
+      if h and cur and cur.facing then pcall(h.face, h, opposite[cur.facing]) end
+    end
+
     -- Undo I.takeHeld when the removal after it did not happen.
     function I.putHeldBack(save, mon, held)
       if held == nil then return end
       Bag.remove(save, held, 1, mod.game and mod.game.data)
       mon.item = held
+    end
+
+    ------------------------------------------------------------------
+    -- THE DAY-CARE (0.17.32 review findings confirmed in
+    -- the engine). A POKEMON in the Day-Care is still the player's, but it
+    -- sits in save.dayCare.man/lady.mon (src/core/gen2/Breeding.lua
+    -- Breeding.dayCare / Breeding.deposit), outside the party and the PC
+    -- that every job search walked. So a job whose target was there read
+    -- as LOST and could be closed for nothing.
+    ------------------------------------------------------------------
+    function I.inDayCare(match)
+      local save = mod.game and mod.game.save
+      local dc = save and save.dayCare
+      if type(dc) ~= "table" then return nil end
+      for _, side in ipairs({ "man", "lady" }) do
+        local mon = type(dc[side]) == "table" and dc[side].mon or nil
+        if type(mon) == "table" and match(mon) then return mon end
+      end
+      return nil
+    end
+
+    -- Breeding.withdraw rebuilds the POKEMON with Mon.new from a handful of
+    -- fields, so every field Snag writes (snagged, snagFrom, snagBounty,
+    -- snagRepeatJobId, snagZapdosJob ...) was dropped on the way out: a
+    -- stolen POKEMON came back clean and a job target stopped counting.
+    -- Carry Snag's own snag* fields across. Other mods' fields are theirs. Stash-originals, so a reload
+    -- never stacks a second wrap.
+    do
+      local okB, Breeding = pcall(require, "src.core.gen2.Breeding")
+      if okB and type(Breeding) == "table" and type(Breeding.withdraw) == "function" then
+        Breeding._snagOriginals = Breeding._snagOriginals
+          or { withdraw = Breeding.withdraw }
+        local originalWithdraw = Breeding._snagOriginals.withdraw
+        Breeding.withdraw = function(data, save, which, ...)
+          local side = Breeding.side and Breeding.side(save, which)
+          local before = side and side.mon
+          local carry
+          if type(before) == "table" then
+            for k, v in pairs(before) do
+              if type(k) == "string" and k:sub(1, 4) == "snag" then
+                carry = carry or {}
+                carry[k] = v
+              end
+            end
+          end
+          local results = { originalWithdraw(data, save, which, ...) }
+          if results[1] and carry and save and save.party then
+            local rebuilt = save.party[#save.party]
+            if type(rebuilt) == "table" and rebuilt ~= before then
+              for k, v in pairs(carry) do
+                if rebuilt[k] == nil then rebuilt[k] = v end
+              end
+            end
+          end
+          return unpack(results)
+        end
+      end
     end
     local FENCE_MAP = "ROUTE_36"
     local FENCE_NAME = "SNAG_VIOLET_FENCE"
@@ -1815,6 +1882,12 @@ return function(mod)
         if not obj.trainer then armOlivineMark(world) end
         return true
       end
+      -- 0.17.32: spawn only on the mark's own map, so the
+      -- free-cell search runs -- the guard 0.17.30 gave the GOLDENROD and
+      -- ECRUTEAK marks, missed here.
+      if not (world and world.map and world.map.id == c.map) then
+        return true
+      end
       local x, y = placeOrShift(world, c.map, c.x, c.y)
       if not x then errs("OLI MARK\nno free cell"); return false end
       local id, err = mod.world:spawnNpc(c.map, {
@@ -1917,6 +1990,15 @@ return function(mod)
         end
       end
       return nil
+    end
+
+    -- 0.17.32: the job's target, if it is in the Day-Care.
+    function R.inDayCare()
+      local wanted = R.jobId()
+      if wanted < 1 then return nil end
+      return I.inDayCare(function(mon)
+        return tonumber(mon.snagRepeatJobId) == wanted
+      end)
     end
 
     function R.canRemoveJobMon()
@@ -2069,6 +2151,11 @@ return function(mod)
       if not (save and save.inventory and data) then return false end
       -- gift_jingle: exempt (helper: the caller plays the line through GiftLine.say)
       return Bag.add(save, "KINGPIN_BALL", 1, data) == true
+    end
+
+    -- 0.17.32: the job's bird, if it is in the Day-Care.
+    function Z.inDayCare()
+      return I.inDayCare(function(mon) return mon.snagZapdosJob == true end)
     end
 
     function Z.findJobMon()
@@ -2327,11 +2414,22 @@ return function(mod)
       -- 0.17.19 it is anima-nel's Grimer, not the cart's
       local near = room.anchors.nearRope
       add("SPRITE_SNAG_GRIMER", 0, near.x, near.y, "down")
+      -- 0.17.32 (confirmed): west seat 19 is (4,7), the cell
+      -- the first ringside speaker (RING.cells.specA) stands on, so two
+      -- people shared a tile and A found the crowd member, not the speaker.
+      -- A seat on any named actor's cell is left empty; one figure was
+      -- drawn there either way.
+      local taken = {}
+      for _, cell in pairs(RING.cells or {}) do
+        if type(cell) == "table" and cell.x and cell.y then
+          taken[cell.x .. "," .. cell.y] = true
+        end
+      end
       local n = 0
       for _, side in ipairs({ "north", "west", "east", "south" }) do
         for i, slot in ipairs(room.crowdSlots[side] or {}) do
           -- every third seat: enough to read as a crowd, cheap on the phone
-          if i % 3 == 1 then
+          if i % 3 == 1 and not taken[slot.x .. "," .. slot.y] then
             n = n + 1
             local who = RING_CROWD[(n - 1) % #RING_CROWD + 1]
             add(who[1], who[2], slot.x, slot.y, slot.facing)
@@ -2499,6 +2597,12 @@ return function(mod)
     end
 
     function RING.talkGap()
+      -- 0.17.32 (review finding, confirmed): the faced cell
+      -- (9,12)/(10,12) is also faced from OUTSIDE the ring, from (9,13) or
+      -- (11,12), where RING.leave refuses -- so the hand offered a way out
+      -- that never came. Only from the two inside cells it can leave from.
+      local x, y = ringPlayerCell()
+      if not (y == 11 and (x == 9 or x == 10)) then return false end
       mod.world:queueScript({
         { "text", "HAND: Out? I've\ngot the rope." },
       }, { onDone = function() RING.leave() end })
@@ -2590,8 +2694,17 @@ return function(mod)
       for _, index in ipairs(indices) do
         local mon = party[index]
         if not (mon and mon.snagged == true and mon.isEgg ~= true) then
+          -- 0.17.32: the party changed between rounds.
+          -- Pick three stolen POKEMON again from the party as it is now,
+          -- rather than giving up and letting the whole party in. Fewer
+          -- than three left is still open (row filed): stopping a battle
+          -- the engine has already begun needs its own design and a line.
           S.scopedTeam = nil
-          return nil
+          local again = S.selectTeam()
+          if not again then return nil end
+          out = {}
+          for _, i in ipairs(again) do out[#out + 1] = party[i] end
+          return out
         end
         out[#out + 1] = mon
       end
@@ -2996,7 +3109,14 @@ return function(mod)
     -- Stationary collector: no sight cone. World:interactBody starts Gold's
     -- trainer script only when the player deliberately talks to her.
     local function spawnGirlForAmbush(world)
-      if objectNamed(world, MAP, GIRL_NAME) then return true end
+      -- 0.17.32: the job is ARMED whenever this runs, so the
+      -- lass must be a trainer. After a snag she is left standing defanged
+      -- (no trainer) for her aftermath lines; quitting to the title without
+      -- saving and continuing an earlier ARMED save kept that defanged
+      -- object, and she could no longer be battled. Replace her.
+      local existing = objectNamed(world, MAP, GIRL_NAME)
+      if existing and existing.trainer then return true end
+      if existing then removeNamed(world, MAP, GIRL_NAME) end
       if not (world and world.map and world.map.id == MAP) then return false end
       local x, y = placeOrShift(world, MAP, 48, 13)
       if not x then errs("INTRO MARK\nno free cell"); return false end
@@ -3170,6 +3290,10 @@ return function(mod)
           if F.isRui(mon) then return mon, "box", boxIndex, slot end
         end
       end
+      -- 0.17.32: the Day-Care too, or a deposited MEOWTH
+      -- read as gone and the fence closed the job with no fee.
+      local dc = I.inDayCare(F.isRui)
+      if dc then return dc, "daycare" end
       return nil
     end
     -- Contract read side for Shadow Pokemon. Published both as a plain export
@@ -3485,6 +3609,11 @@ return function(mod)
       end
       if mon and where == "box" then
         I.say({ "In your PC? Bring\nthe MEOWTH here." })
+        return
+      end
+      if mon and where == "daycare" then
+        -- His existing page, true here as well; no new words.
+        I.say({ "Bring her MEOWTH.\nShow it to me." })
         return
       end
       if stage() == STAGE_DONE then
@@ -4192,7 +4321,14 @@ return function(mod)
                   -- yielding between -- so a false here is a real fault and
                   -- goes to [ERRS], not to a dialogue line that never fires.
                   if Boxes.releaseFromParty(g.save, index) ~= true then
+                    -- 0.17.32: no sale, no pay. Take back
+                    -- the Balls and put the held item back on the POKEMON,
+                    -- as R.finish and F.loanSell do, and say nothing of a
+                    -- deal that did not happen.
+                    Bag.remove(g.save, "SNAG_BALL", n, g.data)
+                    I.putHeldBack(g.save, picked, held)
                     errs("FENCE RELEASE\nslot %d empty", index)
+                    return
                   elseif F.isRui(picked) then
                     -- contract shadow-opening: Rui remembers the sale
                     fset("soldRuiMeowth", true)
@@ -4363,7 +4499,10 @@ return function(mod)
         mod.world:queueScript({ { "text", "BROKER: No job\non your ledger." } })
         return
       end
-      local mon = R.findJobMon()
+      -- 0.17.32: a target in the Day-Care is secured, not
+      -- lost; settling it still needs it in the party or PC, and R.finish
+      -- answers that with the broker's existing "not in storage" line.
+      local mon = R.findJobMon() or R.inDayCare()
       local rows = repeatDossierRows(c)
       rows[#rows + 1] = { "text", R.stage() == R.CAUGHT
         and (mon and "TARGET SECURED.\nReturn to broker."
@@ -4371,7 +4510,7 @@ return function(mod)
         or "JOB: ACTIVE\nTarget only." }
       mod.world:queueScript(rows, {
         onDone = function()
-          if not R.findJobMon() then R.openAbandonMenu(); return end
+          if not (R.findJobMon() or R.inDayCare()) then R.openAbandonMenu(); return end
           if R.stage() ~= R.CAUGHT then return end
           local ChoiceBox = SnagChoiceBox
           local g = mod.game
@@ -4584,7 +4723,7 @@ return function(mod)
         -- the job's ZAPDOS (PROTON already handles that through Z.openLost).
         -- FOR TESTING -- the two "No bird?" pages are
         -- NOT approved yet. The shipped pages below are approved and stay.
-        if not Z.findJobMon() then
+        if not (Z.findJobMon() or Z.inDayCare()) then
           mod.world:queueScript({
             { "text", "FOREMAN: No bird?\nThen no deal." },
             { "text", "Tell PROTON. He\ncloses the file." },
@@ -4618,7 +4757,8 @@ return function(mod)
     -- (isReservedMon reads RESOLVED).
     function Z.abandon()
       if Z.stage() ~= Z.CAUGHT then return false end
-      if Z.findJobMon() then return false end
+      -- 0.17.32: a bird in the Day-Care is not lost.
+      if Z.findJobMon() or Z.inDayCare() then return false end
       Z.setOutcome(nil)
       Z.setStage(Z.RESOLVED)
       -- The same actor cleanup a real finish runs (Z.setResolved): with the
@@ -4728,32 +4868,47 @@ return function(mod)
       -- the item back on the bird.
       local took, heldItem = Z.takeHeld(save, mon)
       if not took then return false end
-      local paidNow = false
-      if mod.save:get("g2_zapdos_sell_snag_paid", false) ~= true then
+      -- 0.17.32 (review finding, confirmed): both halves
+      -- are paid or neither. 0.17.28 set the SNAG half's flag before trying
+      -- the HEIST half, so a full HEIST pocket left the player holding the
+      -- bird AND twenty SNAG BALLs. Now each half is added, the flags are
+      -- written only once the bird has actually left, and any failure takes
+      -- back what this call added. An old save with one flag already set
+      -- keeps that half as paid, exactly as before.
+      local snagDue = mod.save:get("g2_zapdos_sell_snag_paid", false) ~= true
+      local heistDue = mod.save:get("g2_zapdos_sell_heist_paid", false) ~= true
+      local addedSnag, addedHeist = false, false
+      local function undo()
+        if addedSnag then Bag.remove(save, "SNAG_BALL", 20, data) end
+        if addedHeist then Bag.remove(save, "HEIST_BALL", 10, data) end
+        I.putHeldBack(save, mon, heldItem)
+      end
+      if snagDue then
         -- gift_jingle: exempt (the settlement line below goes through GiftLine.line)
         if Bag.add(save, "SNAG_BALL", 20, data) ~= true then
-          I.putHeldBack(save, mon, heldItem)
+          undo()
           mod.world:queueScript({ { "text", "No BALL room.\nClear your BAG." } })
           return false
         end
-        mod.save:set("g2_zapdos_sell_snag_paid", true)
-        paidNow = true
+        addedSnag = true
       end
-      if mod.save:get("g2_zapdos_sell_heist_paid", false) ~= true then
+      if heistDue then
         -- gift_jingle: exempt (the settlement line below goes through GiftLine.line)
         if Bag.add(save, "HEIST_BALL", 10, data) ~= true then
-          I.putHeldBack(save, mon, heldItem)
+          undo()
           mod.world:queueScript({ { "text", "No HEIST room.\nClear your BAG." } })
           return false
         end
-        mod.save:set("g2_zapdos_sell_heist_paid", true)
-        paidNow = true
+        addedHeist = true
       end
       if not Z.removeJobMon() then
-        I.putHeldBack(save, mon, heldItem)
+        undo()
         errs("ZAPDOS SELL\nmon missing")
         return false
       end
+      if addedSnag then mod.save:set("g2_zapdos_sell_snag_paid", true) end
+      if addedHeist then mod.save:set("g2_zapdos_sell_heist_paid", true) end
+      local paidNow = addedSnag or addedHeist
       Z.setResolved("SELL")
       -- One jingle for the whole settlement, on the page that names it.
       GiftLine.pages({ "One call. No names\nThe bird is gone." }, function()
@@ -4784,7 +4939,8 @@ return function(mod)
       local took, heldItem = Z.takeHeld(save, mon)
       if not took then return false end
       local gaveTape = false
-      if mod.save:get("g2_zapdos_tape_paid", false) ~= true then
+      local tapeDue = mod.save:get("g2_zapdos_tape_paid", false) ~= true
+      if tapeDue then
         local held = save.inventory
           and (tonumber(save.inventory.OPEN_WATER_TAPE) or 0) > 0
         -- gift_jingle: exempt (the tape line below goes through GiftLine.line)
@@ -4793,14 +4949,16 @@ return function(mod)
           mod.world:queueScript({ { "text", "No KEY ITEM room.\nClear your BAG." } })
           return false
         end
-        mod.save:set("g2_zapdos_tape_paid", true)
         gaveTape = not held
       end
       if not Z.removeJobMon() then
+        -- 0.17.32: no release, no tape.
+        if gaveTape then Bag.remove(save, "OPEN_WATER_TAPE", 1, data) end
         I.putHeldBack(save, mon, heldItem)
         errs("ZAP RELEASE\nmon missing")
         return false
       end
+      if tapeDue then mod.save:set("g2_zapdos_tape_paid", true) end
       Z.setResolved("RELEASE")
       GiftLine.pages({ "The crate opens.\nZAPDOS takes wing.",
         "The storm breaks.\nThe sea goes still" }, function()
@@ -4809,15 +4967,40 @@ return function(mod)
       return true
     end
 
+    -- 0.17.32 (review finding, confirmed): the outcome is
+    -- remembered only once something of it has been paid. It used to be
+    -- written BEFORE Z.finishSell / Z.finishRelease checked the bird could
+    -- go, so a refusal (last healthy POKEMON, MAIL, full BAG) locked every
+    -- later talk into that same outcome and KEEP could never be picked.
+    function Z.settle(choice)
+      Z.setOutcome(choice)
+      local ok
+      if choice == "SELL" then ok = Z.finishSell() else ok = Z.finishRelease() end
+      if not ok then
+        local paid = mod.save:get("g2_zapdos_sell_snag_paid", false) == true
+          or mod.save:get("g2_zapdos_sell_heist_paid", false) == true
+          or mod.save:get("g2_zapdos_tape_paid", false) == true
+        if not paid then Z.setOutcome(nil) end
+      end
+      return ok
+    end
+
     function Z.openOutcome()
       -- The lost-bird check comes BEFORE the pending dispatch: a SELL or
       -- RELEASE that stalled on a full BAG leaves the outcome set, so that
       -- dispatch would re-enter Z.finishSell/finishRelease and only repeat
       -- their own dead line.  Both roads out of a lost bird end here.
-      if not Z.findJobMon() then return Z.openLost() end
+      -- 0.17.32: a bird in the Day-Care is not lost, and
+      -- cannot be settled until it is back; the scene stays silent, as
+      -- PROTON is written. CONFIRM: a line for this case
+      -- is still open (2026-11-27).
+      if not Z.findJobMon() then
+        if Z.inDayCare() then return true end
+        return Z.openLost()
+      end
       local pending = Z.outcome()
-      if pending == "SELL" then return Z.finishSell() end
-      if pending == "RELEASE" then return Z.finishRelease() end
+      if pending == "SELL" then return Z.settle("SELL") end
+      if pending == "RELEASE" then return Z.settle("RELEASE") end
       mod.world:queueScript({
         { "text", "The bird is yours.\nWhat happens now?" },
       }, {
@@ -4837,11 +5020,9 @@ return function(mod)
               if choice == "KEEP" then
                 Z.finishKeep()
               elseif choice == "SELL" then
-                Z.setOutcome("SELL")
-                Z.finishSell()
+                Z.settle("SELL")
               elseif choice == "RELEASE" then
-                Z.setOutcome("RELEASE")
-                Z.finishRelease()
+                Z.settle("RELEASE")
               end
             end,
           })
@@ -5271,7 +5452,7 @@ return function(mod)
       local world = mod.world:overworld()
       local fence = objectNamed(world, FENCE_MAP, FENCE_NAME)
       if not pressed(ev, fence) then return end
-
+      I.faceMe(FENCE_MAP, FENCE_NAME)
       runFenceSale(ROUTE36_VOICE)
     end)
 
@@ -5285,6 +5466,7 @@ return function(mod)
       local world = mod.world:overworld()
       local proton = objectNamed(world, Z.PROTON_MAP, Z.PROTON_NAME)
       if not pressed(ev, proton) then return end
+      I.faceMe(Z.PROTON_MAP, Z.PROTON_NAME)
       Z.openOutcome()
     end)
 
@@ -5295,6 +5477,7 @@ return function(mod)
       local world = mod.world:overworld()
       local mark = objectNamed(world, c.location.map, R.MARK_NAME)
       if not pressed(ev, mark) then return end
+      I.faceMe(c.location.map, R.MARK_NAME)
       if R.stage() == R.CAUGHT then
         mod.world:queueScript({ { "text", "You got the target\nLeave me alone." } })
       end
@@ -5666,6 +5849,17 @@ return function(mod)
         end
         local wasWild = self.battle and self.battle.wild
         if self.battle then self.battle.wild = true end
+        -- 0.17.32 (review findings, confirmed in the engine):
+        -- (1) useItem's storage gate (full party AND full box) returns before
+        -- it writes self.ballThrow, so the previous snag's `caught = true`
+        -- was read below and the next foe was removed as if caught, with
+        -- nothing stored and no ball spent. Clear it so only THIS throw's
+        -- result counts. (2) Battle:caught sets caughtHandled once per
+        -- battle and returns early ever after, so a second snag in the same
+        -- fight skipped untransform: a transformed DITTO was kept as the
+        -- species it copied. Each snag is its own catch.
+        self.ballThrow = nil
+        if self.battle then self.battle.caughtHandled = nil end
         local ok, err = pcall(originals.useItem, self, itemId)
         if self.battle then self.battle.wild = wasWild end
         if not ok then return originals.throwBallAtTrainer(self, itemId) end
@@ -5698,10 +5892,20 @@ return function(mod)
       if not (payload.battle and payload.battle.trainer) then return end
       local mon = payload.mon
       mon.snagged = true
+      -- 0.17.32: a scripted battle that raises no
+      -- world.trainer_engaged leaves activeTrainer unset, and the Gen 2
+      -- battle carries its class as battle.trainer.classId (World:
+      -- startScriptedBattle opts.trainer), never battle.opponentClass, so
+      -- those snags read "trainer" and lost their VIP credit.
+      local scriptedClass = payload.battle and payload.battle.trainer
+        and payload.battle.trainer.classId
       mon.snagFrom = (activeTrainer and activeTrainer.trainerClass)
+          or scriptedClass
           or (payload.battle and payload.battle.opponentClass) or "trainer"
       mon.snagLevel = mon.level
-      mon.snagVip = activeTrainer and activeTrainer.vip == true or false
+      mon.snagVip = activeTrainer and activeTrainer.vip == true
+        or (not activeTrainer and scriptedClass ~= nil
+          and GOLD_VIP_CLASSES[scriptedClass] == true) or false
       -- Explicit false, never nil: nil is how a mon snagged before 0.14.41 is
       -- recognised for the one-time retro-fit at the fence.  A mark's OTHER
       -- party members are fair game but are not the bounty, so only the
@@ -6380,8 +6584,12 @@ return function(mod)
     -- reads. This runs synchronously inside the newTrainer call, before
     -- the battle has drawn a single frame.
     local vanillaNewTrainer = originals.newTrainer
-    BattleState.newTrainer = function(g, oppClass, partyIndex)
-      local battle = vanillaNewTrainer(g, oppClass, partyIndex)
+    -- 0.17.32 (confirmed): the engine takes a fourth
+    -- argument (BattleState.newTrainer(game, oppClass, partyIndex, opts),
+    -- src/battle/BattleState.lua), which this wrap dropped, so every trainer
+    -- battle that passed playerPartyIndices lost them while Snag was loaded.
+    BattleState.newTrainer = function(g, oppClass, partyIndex, ...)
+      local battle = vanillaNewTrainer(g, oppClass, partyIndex, ...)
       if oppClass == TRAINER_CLASS and battle and battle.enemyParty then
         for _, mon in ipairs(battle.enemyParty) do
           if mon.species == "MEOWTH" then
@@ -6503,7 +6711,11 @@ return function(mod)
           self:actNext(function()
             require("src.core.Sound").play(self.data, "Caught_Mon")
           end)
-          self:sayNext(Strings("All right!\n%s was\ncaught!", self.enemy.name))
+          -- 0.17.32: the engine's own catch line
+          -- (BattleState:caughtText, _ItemUseBallText05), whose third line
+          -- waits for A (\v); the private copy used \n and scrolled
+          -- "caught!" past before it could be read. Same words.
+          self:sayNext(self:caughtText())
           self:act(function()
             self:storeCaughtMon()
             -- storeCaughtMon (confirmed from src/battle/BattleState.lua)
@@ -6686,9 +6898,14 @@ return function(mod)
 
   do
     local Data = require("src.core.Data")
-    if not Data._snagQuestMartWrapped then
-      Data._snagQuestMartWrapped = true
-      local vanillaTextEntry = Data.textEntry
+    -- 0.17.32 (both reviews; a hard rule): stash the
+    -- original once and rewrap every load, never an "already wrapped"
+    -- sentinel, which kept the FIRST load's closures (options, game
+    -- reference) live after a reload.
+    Data._snagQuestMartOriginals = Data._snagQuestMartOriginals
+      or { textEntry = Data.textEntry }
+    do
+      local vanillaTextEntry = Data._snagQuestMartOriginals.textEntry
       Data.textEntry = function(self, mapLabel, textConst)
         local entry = vanillaTextEntry(self, mapLabel, textConst)
         local consts = SNAG_BALL_MARTS[mapLabel]
@@ -6789,7 +7006,9 @@ return function(mod)
       end
 
       local n = snagPayout(ctx.game, picked)
-      local name = picked.nickname or ctx.game.data.pokemon[picked.species].name
+      -- 0.17.32: an empty nickname printed a blank name.
+      local name = (picked.nickname ~= nil and picked.nickname ~= "" and picked.nickname)
+        or ctx.game.data.pokemon[picked.species].name
       Commands.ask(ctx, string.format(
         "Heh... that\n%s.\fHot goods, right?\nI can\vtell. For that\vone:\v%d SNAG\vBALL%s.\fDeal?",
         name, n, n == 1 and "" or "s"))
@@ -7128,15 +7347,38 @@ return function(mod)
       -- own bag-full text shows and the script ends ("end" halts it,
       -- src/script/ScriptRunner.lua), exactly as give_item itself would.
       -- Nothing is picked and nothing is taken.
+      --
+      -- 0.17.32 (confirmed): the check now runs AFTER a MEOWTH
+      -- is picked -- before the pick it also ended the script for a player
+      -- with no MEOWTH, who should be offered the one-Ball rematch -- and it
+      -- no longer mutates the bag: add-then-remove could split a stack (98
+      -- SNAG BALLs became 94 + 4 in two slots). The bag's three save fields
+      -- are copied first and restored exactly after the trial add.
       local Bag = require("src.inventory.Bag")
       local data = ctx.game and ctx.game.data
-      if Bag.add(ctx.save, "SNAG_BALL", QUEST_REWARD_BALLS, data) then
-        Bag.remove(ctx.save, "SNAG_BALL", QUEST_REWARD_BALLS, data)
-      else
-        require("src.script.Commands").show_text(ctx,
-          (data and data.text and data.text._BagFullText)
-          or "You can't carry\nany more items!")
-        return "end"
+      local function copy(v)
+        if type(v) ~= "table" then return v end
+        local out = {}
+        for k, x in pairs(v) do out[k] = copy(x) end
+        return out
+      end
+      -- Restored IN PLACE, so anything holding the save's own tables still
+      -- holds the right ones.
+      local function restore(live, snap)
+        if type(live) ~= "table" then return snap end
+        for k in pairs(live) do live[k] = nil end
+        for k, v in pairs(snap or {}) do live[k] = v end
+        return live
+      end
+      local function roomForReward()
+        local save = ctx.save
+        local inv, order, stacks = copy(save.inventory), copy(save.bagOrder),
+          copy(save.bagStacks)
+        local ok = Bag.add(save, "SNAG_BALL", QUEST_REWARD_BALLS, data) == true
+        save.inventory = restore(save.inventory, inv)
+        save.bagOrder = restore(save.bagOrder, order)
+        save.bagStacks = restore(save.bagStacks, stacks)
+        return ok
       end
       local picked
       Screens.push(ctx.game, "PartyMenu", {
@@ -7158,6 +7400,12 @@ return function(mod)
       if not slot or not mod.exports._healthyBesidesGen1(party, picked) then
         ctx.lastCheck = false
         return
+      end
+      if not roomForReward() then
+        require("src.script.Commands").show_text(ctx,
+          (data and data.text and data.text._BagFullText)
+          or "You can't carry\nany more items!")
+        return "end"
       end
       table.remove(party, slot)
       ctx.lastCheck = true
@@ -7334,8 +7582,12 @@ return function(mod)
 
     { "ask", "Hah! You floored\nme.\fTEAM ROCKET could\nuse\vsomeone who hits\vlike\vthat.\f...I'm serious.\nStill interested?" },
     { "jump_if_false", "declined" },
-    { "set_flag", FLAG_STARTED },
+    -- 0.17.32 (both reviews, confirmed): the Ball first,
+    -- then the flag. give_item halts the script on a full bag
+    -- (Commands.give_item), so the old order left FLAG_STARTED set with no
+    -- Ball given and no fight, and every later talk asked for the MEOWTH.
     { "give_item", "SNAG_BALL", QUEST_BALL_COUNT, false },
+    { "set_flag", FLAG_STARTED },
     { "show_text", "Then consider the\ninterview passed.\fFirst mission,\nstraight\vfrom the boss.\fThere's a\nPICNICKER near\vhere with a MEOWTH\vthat\vcame out... wrong.\vWrong colour.\fThe boss wants to\nsee it.\fHere. One SNAG\nBALL.\vDon't ask where we\vget\vthem." },
     { "start_battle", "trainer", TRAINER_CLASS, PARTY_INDEX },
     { "jump", "started" },
@@ -7440,8 +7692,14 @@ return function(mod)
     if not (game and mod.world and mod.world.spawnNpc) then return end
     if not route24RocketWanted(game) then return end
     if mod.world.npc then
-      local existing = mod.world:npc(ROUTE24_ROCKET.map, ROUTE24_ROCKET.name)
+      local existing, why = mod.world:npc(ROUTE24_ROCKET.map, ROUTE24_ROCKET.name)
       if existing then return end
+      -- 0.17.32 (confirmed): from a map that is neither
+      -- Route 24 nor next to it, WorldAPI:npc answers "map is not live"
+      -- (src/world/WorldAPI.lua), not "absent" -- and every such map entry
+      -- spawned one more recruiter on the same tile. Only spawn when the
+      -- map can actually be looked at.
+      if why == "map is not live" then return end
     end
     local sprite = rocketSprite(game)
     if not sprite then return end
@@ -7490,8 +7748,9 @@ return function(mod)
 
     { "ask", "...You're the one\nwho\vcame over the\vbridge.\fTEAM ROCKET's been\nwatching. We could\vuse\vsomeone like you.\vInterested?" },
     { "jump_if_false", "declined" },
-    { "set_flag", FLAG_STARTED },
+    -- 0.17.32: Ball first, then the flag (see the vanilla recruiter above).
     { "give_item", "SNAG_BALL", QUEST_BALL_COUNT, false },
+    { "set_flag", FLAG_STARTED },
     { "show_text", "Then here's your\nfirst\vjob, straight from\vthe\vboss.\fThere's a\nPICNICKER near\vhere with a MEOWTH\vthat\vcame out... wrong.\vWrong colour.\fThe boss wants to\nsee it.\fHere. One SNAG\nBALL.\vDon't ask where we\vget\vthem." },
     { "start_battle", "trainer", TRAINER_CLASS, PARTY_INDEX },
     { "jump", "started" },
