@@ -275,19 +275,39 @@ do
   local function extra(w)
     w.wins = 0
     return { S = { IDLE = 0, wins = function() return w.store.g2_sewer_wins or 0 end,
+      CLONE_FLAG = "g2_sewer_clone_paid",
+      cloneDue = function() return w.store.g2_sewer_clone_paid ~= true end,
       setStage = function(v) w.sstage = v end, setDraw = function() end, setAfterBattle = function() end } }
   end
+  -- 0.17.37: the first purse also pays one CLONE BALL, once
+  -- per save, all or nothing with the HEIST BALL.
+  local CLONE = " / G:CLONE_BALL:Circuit's yours.\nOne CLONE BALL."
   local w = world(extra); w.run(body)
   check("sewer: one HEIST BALL", w.n("HEIST_BALL"), 1)
+  check("sewer: one CLONE BALL", w.n("CLONE_BALL"), 1)
+  check("sewer: clone flag set", w.store.g2_sewer_clone_paid, true)
   check("sewer: win counted", w.store.g2_sewer_wins, 1)
-  check("sewer: pages", w.take(), "G:HEIST_BALL:PETREL: Champion.\nOne HEIST BALL. / T:House keeps quiet.\nPurse is yours.")
-  local d = world(extra); d.store.g2_sewer_double = 1; d.run(body)
+  check("sewer: pages", w.take(), "G:HEIST_BALL:PETREL: Champion.\nOne HEIST BALL. / T:House keeps quiet.\nPurse is yours." .. CLONE)
+  w.run(body)
+  check("sewer again: second HEIST BALL", w.n("HEIST_BALL"), 2)
+  check("sewer again: still one CLONE BALL", w.n("CLONE_BALL"), 1)
+  check("sewer again: pages, no clone", w.take(), "G:HEIST_BALL:PETREL: Champion.\nOne HEIST BALL. / T:House keeps quiet.\nPurse is yours.")
+  local d = world(extra); d.store.g2_sewer_double = 1; d.store.g2_sewer_clone_paid = true; d.run(body)
   check("sewer doubled: two", d.n("HEIST_BALL"), 2)
   check("sewer doubled: pages", d.take(), "G:HEIST_BALL:PETREL: You beat\nthe house. Two. / T:House keeps quiet.\nPurse is yours.")
   local full = world(extra); full.full.ALL = true; full.run(body)
   check("sewer full bag: nothing", full.n("HEIST_BALL"), 0)
+  check("sewer full bag: no clone", full.n("CLONE_BALL"), 0)
+  check("sewer full bag: clone still due", full.store.g2_sewer_clone_paid, nil)
   check("sewer full bag: win not counted", full.store.g2_sewer_wins, nil)
   check("sewer full bag: line", full.take(), "T:PETREL: BALL bag\nneeds room.")
+  local half = world(extra); half.full.HEIST_BALL = true; half.run(body)
+  check("sewer heist full: clone taken back", half.n("CLONE_BALL"), 0)
+  check("sewer heist full: clone still due", half.store.g2_sewer_clone_paid, nil)
+  check("sewer heist full: line", half.take(), "T:PETREL: BALL bag\nneeds room.")
+  half.full.HEIST_BALL = nil; half.run(body)
+  check("sewer retry: one CLONE BALL", half.n("CLONE_BALL"), 1)
+  check("sewer retry: one HEIST BALL", half.n("HEIST_BALL"), 1)
 end
 
 ------------------------------------------------------------------ KINGPIN BALL
@@ -399,24 +419,49 @@ do
   check("zapdos sell: returns true", w.env.Z.finishSell(), true)
   check("zapdos sell: 20 SNAG", w.n("SNAG_BALL"), 20); check("zapdos sell: 10 HEIST", w.n("HEIST_BALL"), 10)
   check("zapdos sell: bird gone", w.bird, false)
-  check("zapdos sell: pages", w.take(), "T:One call. No names\nThe bird is gone. / G:SNAG_BALL:Twenty SNAG BALLs.\nTen HEIST BALLs.")
+  -- 0.17.37: SELL and RELEASE also pay one TEAM R GREAT
+  -- BALL, once per save, all or nothing with the rest of the settlement.
+  local GREAT = " / G:TEAM_R_GREAT_BALL:You earned this.\nTEAM R GREAT BALL."
+  check("zapdos sell: pages", w.take(), "T:One call. No names\nThe bird is gone. / G:SNAG_BALL:Twenty SNAG BALLs.\nTen HEIST BALLs." .. GREAT)
+  check("zapdos sell: one TEAM R GREAT", w.n("TEAM_R_GREAT_BALL"), 1)
+  check("zapdos sell: great flag", w.store.g2_zapdos_trgreat_paid, true)
   check("zapdos sell again: refused", w.env.Z.finishSell(), false)
-  check("zapdos sell again: nothing more", w.n("SNAG_BALL") + w.n("HEIST_BALL"), 30)
+  check("zapdos sell again: nothing more", w.n("SNAG_BALL") + w.n("HEIST_BALL") + w.n("TEAM_R_GREAT_BALL"), 31)
   local h = world(extra); h.run(body); h.full.HEIST_BALL = true
   check("zapdos sell, heist pocket full: stalls", h.env.Z.finishSell(), false)
   check("zapdos sell, heist pocket full: bird kept", h.bird, true)
   h.take(); h.full.HEIST_BALL = nil
   check("zapdos sell retry: completes", h.env.Z.finishSell(), true)
   check("zapdos sell retry: 20 SNAG once", h.n("SNAG_BALL"), 20); check("zapdos sell retry: 10 HEIST", h.n("HEIST_BALL"), 10)
+  check("zapdos sell retry: one TEAM R GREAT", h.n("TEAM_R_GREAT_BALL"), 1)
+  local g = world(extra); g.run(body); g.full.TEAM_R_GREAT_BALL = true
+  check("zapdos sell, great full: stalls", g.env.Z.finishSell(), false)
+  check("zapdos sell, great full: bird kept", g.bird, true)
+  check("zapdos sell, great full: snag/heist taken back", g.n("SNAG_BALL") + g.n("HEIST_BALL"), 0)
+  check("zapdos sell, great full: nothing flagged", tostring(g.store.g2_zapdos_sell_snag_paid) .. tostring(g.store.g2_zapdos_trgreat_paid), "nilnil")
+  check("zapdos sell, great full: line", g.take(), "T:No BALL room.\nClear your BAG.")
+  g.full.TEAM_R_GREAT_BALL = nil
+  check("zapdos sell, great retry: completes", g.env.Z.finishSell(), true)
+  check("zapdos sell, great retry: all once", g.n("SNAG_BALL") * 100 + g.n("HEIST_BALL") * 10 + g.n("TEAM_R_GREAT_BALL"), 2101)
+  local p = world(extra); p.run(body); p.store.g2_zapdos_trgreat_paid = true
+  p.env.Z.finishSell()
+  check("zapdos sell, great already paid: none", p.n("TEAM_R_GREAT_BALL"), 0)
+  check("zapdos sell, great already paid: no great page", p.take():find("TEAM R GREAT", 1, true), nil)
   local r = world(extra); r.run(body)
   check("zapdos release: returns true", r.env.Z.finishRelease(), true)
   check("zapdos release: tape", r.n("OPEN_WATER_TAPE"), 1)
+  check("zapdos release: one TEAM R GREAT", r.n("TEAM_R_GREAT_BALL"), 1)
   check("zapdos release: pages", r.take(), "T:The crate opens.\nZAPDOS takes wing. / T:The storm breaks.\nThe sea goes still"
-    .. " / G:OPEN_WATER_TAPE:SEA SONG TAPE.\nNo station airs it")
+    .. " / G:OPEN_WATER_TAPE:SEA SONG TAPE.\nNo station airs it" .. GREAT)
   local held = world(extra); held.run(body); held.inv.OPEN_WATER_TAPE = 1
   held.env.Z.finishRelease()
   check("zapdos release, tape already held: still one", held.n("OPEN_WATER_TAPE"), 1)
-  check("zapdos release, tape already held: no jingle", held.take():find("G:", 1, true), nil)
+  check("zapdos release, tape already held: no tape jingle", held.take():find("G:OPEN_WATER_TAPE", 1, true), nil)
+  local rg = world(extra); rg.run(body); rg.full.TEAM_R_GREAT_BALL = true
+  check("zapdos release, great full: stalls", rg.env.Z.finishRelease(), false)
+  check("zapdos release, great full: bird kept", rg.bird, true)
+  check("zapdos release, great full: tape taken back", rg.n("OPEN_WATER_TAPE"), 0)
+  check("zapdos release, great full: nothing flagged", tostring(rg.store.g2_zapdos_tape_paid) .. tostring(rg.store.g2_zapdos_trgreat_paid), "nilnil")
   local full = world(extra); full.run(body); full.full.ALL = true
   check("zapdos release full bag: stalls", full.env.Z.finishRelease(), false)
   check("zapdos release full bag: bird kept", full.bird, true)

@@ -1,3 +1,18 @@
+## 0.17.37 - Team Rocket's snag balls (private test)
+
+**New in 0.17.37:** three new balls that steal a trainer's POKEMON, just like
+the SNAG BALL, under the same rules:
+
+- **TEAM R BALL**: Team Rocket's own snag ball. PETREL sells them in the
+  Cianwood Sewers for 10,000 each. Talk to him and say NOT NOW to the
+  circuit (or come without three stolen POKEMON) and he offers his stock.
+- **TEAM R GREAT BALL**: better odds, like a GREAT BALL. One is yours when you
+  finish the ZAPDOS job by selling or releasing the bird.
+- **CLONE BALL**: MEWTWO's ball. One per save, the prize the first time you
+  win the Sewers circuit.
+
+Neither the TEAM R GREAT BALL nor the CLONE BALL can be sold.
+
 ## 0.17.36 - anima-nel in the credits (private test)
 
 **New in 0.17.36:** START > CREDITS now names anima-nel, the artist of the

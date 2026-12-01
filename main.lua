@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.36"
+  local VERSION = "0.17.37"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -1085,6 +1085,29 @@ return function(mod)
         name = "KINGPIN BALL", guaranteed = true, price = 0,
         description = "Steals a POKeMON.\nNever misses.",
       },
+      -- 0.17.37:
+      --  Team Rocket's snag balls and MEWTWO's CLONE BALL. Every
+      -- rule keyed on this table (snag throw, snagGuard, fences, the valve's
+      -- count, pokemon.caught provenance) covers them as it covers SNAG BALL.
+      -- TEAM R BALL: SNAG BALL odds, sold by PETREL at 10,000 (Desk Q1 "10,000").
+      -- TEAM R GREAT: Great Ball odds (1.5x, catch.rate hook below), PROTON's
+      -- job reward. CLONE BALL: SNAG BALL odds, once per save, the Sewers
+      -- circuit prize. Price 0 = never sold back (Desk: "never sold or sold
+      -- back for money"). The BAG prints names from column 8 of 20, so a
+      -- name is at most 12 letters: "TEAM R GREAT" (Desk 2026-11-30, "TEAM R
+      -- GREAT"; dialogue keeps "TEAM R GREAT BALL.").
+      TEAM_R_BALL = {
+        name = "TEAM R BALL", multiplier = 1.0, price = 10000,
+        description = "Steals a POKeMON.\nNormal catch rate.",
+      },
+      TEAM_R_GREAT_BALL = {
+        name = "TEAM R GREAT", multiplier = 1.5, price = 0,
+        description = "Steals a POKeMON.\nGreat catch rate.",
+      },
+      CLONE_BALL = {
+        name = "CLONE BALL", multiplier = 1.0, price = 0,
+        description = "Steals a POKeMON.\nNormal catch rate.",
+      },
     }
     for id, tier in pairs(SNAG_BALL_TIERS) do
       mod.content.items:register(id, {
@@ -1436,7 +1459,8 @@ return function(mod)
       { "snagged", "snagFrom", "snagLevel", "snagVip", "snagBounty",
         "snagZapdosJob", "snagRepeatJobId", "snagRepeatTerms" }
     mod.exports.owns.items =
-      { "SNAG_BALL", "HEIST_BALL", "KINGPIN_BALL", "OPEN_WATER_TAPE" }
+      { "SNAG_BALL", "HEIST_BALL", "KINGPIN_BALL", "OPEN_WATER_TAPE",
+        "TEAM_R_BALL", "TEAM_R_GREAT_BALL", "CLONE_BALL" }
     mod.exports.owns.sprites =
       { "SPRITE_SNAG_PROTON",
         "SPRITE_SNAG_ARIANA" }
@@ -1446,12 +1470,18 @@ return function(mod)
         S.SPEC_B_NAME, S.EXIT_NAME, R.MARK_NAME }
     mod.exports.owns.maps = { S.MAP }
     mod.exports.owns.ballPalettesGen2 =
-      { "SNAG_BALL", "HEIST_BALL", "KINGPIN_BALL" }
+      { "SNAG_BALL", "HEIST_BALL", "KINGPIN_BALL",
+        "TEAM_R_BALL", "TEAM_R_GREAT_BALL", "CLONE_BALL" }
     mod.exports.vipClasses = GOLD_VIP_CLASSES
+    -- TEAM R / TEAM R GR / CLONE: the Balls agent's draft colours, unchanged
+    -- (exchange/outbox/too-many-balls/drafts-2026-11-24/balls.json).
     mod.exports.ballColors = {
       SNAG_BALL = { body = { 40, 36, 40 }, accent = { 216, 48, 40 } },
       HEIST_BALL = { body = { 36, 40, 56 }, accent = { 232, 176, 48 } },
       KINGPIN_BALL = { body = { 248, 240, 216 }, accent = { 232, 176, 48 } },
+      TEAM_R_BALL = { body = { 48, 48, 56 }, accent = { 224, 224, 232 } },
+      TEAM_R_GREAT_BALL = { body = { 96, 96, 104 }, accent = { 216, 40, 40 } },
+      CLONE_BALL = { body = { 152, 120, 200 }, accent = { 240, 240, 248 } },
     }
     -- Gold's module-local ball-to-palette table only covers cartridge balls.
     -- Pokemon Snag therefore owns the mapping and palette rows for its three
@@ -1470,6 +1500,18 @@ return function(mod)
       KINGPIN_BALL = {
         name = "PAL_SQ_KINGPIN",
         row = { {255,255,255}, {232,176,48}, {248,240,216}, {24,24,24} },
+      },
+      TEAM_R_BALL = {
+        name = "PAL_SQ_TEAMR",
+        row = { {255,255,255}, {224,224,232}, {48,48,56}, {24,24,24} },
+      },
+      TEAM_R_GREAT_BALL = {
+        name = "PAL_SQ_TEAMRGR",
+        row = { {255,255,255}, {216,40,40}, {96,96,104}, {24,24,24} },
+      },
+      CLONE_BALL = {
+        name = "PAL_SQ_CLONE",
+        row = { {255,255,255}, {240,240,248}, {152,120,200}, {24,24,24} },
       },
     }
     mod.exports.ballPalettesGen2 = GOLD_BALL_PALETTES
@@ -2923,11 +2965,54 @@ return function(mod)
                 { "text", "Need three stolen\nmons in the party." },
               })
             end
+          else
+            S.offerShop()
           end
         end,
       })
       game.stack:push(menu)
       return true
+    end
+
+    -- 0.17.37: PETREL sells TEAM R BALLs at 10,000 (the
+    -- item's own price; Desk Q1 "10,000"). Offered whenever the player does
+    -- not step onto the card. The line is approved (Desk "Keep all three"):
+    -- locked. The engine's own mart (src/ui/gen2/MartMenu.lua MartMenu.new:
+    -- opts.marts.lists[martId + 1] is the shelf) does the money, quantity,
+    -- full-BAG and not-enough-money handling in the game's own words.
+    S.SHOP = { lists = { { "TEAM_R_BALL" } }, default = { "TEAM_R_BALL" } }
+    function S.openShop()
+      local game = mod.game
+      if not (game and game.stack and game.data
+          and game.data.items and game.data.items.TEAM_R_BALL) then
+        return false
+      end
+      local MartMenu = require("src.ui.gen2.MartMenu")
+      local ok, menu = pcall(MartMenu.new, game,
+        { marts = S.SHOP, martId = 0, martType = "STANDARD" })
+      if not ok or not menu then errs("PETREL SHOP\n%s", tostring(menu)); return false end
+      game.stack:push(menu)
+      return true
+    end
+    function S.offerShop()
+      mod.world:queueScript({
+        { "text", "PETREL: Rocket\nstock. Buying?" },
+      }, {
+        onDone = function()
+          local game = mod.game
+          if not (game and game.stack) then return end
+          game.stack:push(SnagChoiceBox.new(game, function(yes)
+            if yes then S.openShop() end
+          end, { defaultNo = true }))
+        end,
+      })
+      return true
+    end
+
+    -- 0.17.37: the CLONE BALL is paid once per save.
+    S.CLONE_FLAG = "g2_sewer_clone_paid"
+    function S.cloneDue()
+      return mod.save:get(S.CLONE_FLAG, false) ~= true
     end
 
     function S.talkPetrel()
@@ -2942,7 +3027,7 @@ return function(mod)
             -- approved.
             { "text", "Rescued ones count\ntoo. Stolen twice." },
             { "text", "First three stolen\nmons take the pit." },
-          })
+          }, { onDone = function() S.offerShop() end })
           return true
         end
         local first = S.wins() > 0 and "PETREL: Again?\nCrowd knows you."
@@ -2985,13 +3070,27 @@ return function(mod)
         local save, data = game and game.save, game and game.data
         if not (save and data) then return false end
         local doubled = tonumber(mod.save:get("g2_sewer_double", 0)) == 1
+        -- 0.17.37: the first purse also pays ONE CLONE BALL
+        -- per save. Both go in or neither (the flag is written only after
+        -- both landed), so a full BALL pocket is retried whole and the
+        -- CLONE BALL can never be paid twice or lost.
+        local cloneDue = S.cloneDue()
         -- gift_jingle: exempt (line + jingle follow below through GiftLine.say)
-        if Bag.add(save, "HEIST_BALL", doubled and 2 or 1, data) ~= true then
+        if cloneDue and Bag.add(save, "CLONE_BALL", 1, data) ~= true then
           mod.world:queueScript({
             { "text", "PETREL: BALL bag\nneeds room." },
           })
           return true
         end
+        -- gift_jingle: exempt (line + jingle follow below through GiftLine.say)
+        if Bag.add(save, "HEIST_BALL", doubled and 2 or 1, data) ~= true then
+          if cloneDue then Bag.remove(save, "CLONE_BALL", 1, data) end
+          mod.world:queueScript({
+            { "text", "PETREL: BALL bag\nneeds room." },
+          })
+          return true
+        end
+        if cloneDue then mod.save:set(S.CLONE_FLAG, true) end
         mod.save:set("g2_sewer_wins", S.wins() + 1)
         mod.save:set("g2_sewer_double", 0)
         S.setStage(S.IDLE)
@@ -3003,7 +3102,12 @@ return function(mod)
           doubled and "PETREL: You beat\nthe house. Two."
             or "PETREL: Champion.\nOne HEIST BALL.",
           function()
-            GiftLine.pages({ "House keeps quiet.\nPurse is yours." })
+            GiftLine.pages({ "House keeps quiet.\nPurse is yours." }, function()
+              -- Line approved 2026-11-30: locked.
+              if cloneDue then
+                GiftLine.say(mod, "CLONE_BALL", "Circuit's yours.\nOne CLONE BALL.")
+              end
+            end)
           end)
         return true
       end
@@ -3916,15 +4020,14 @@ return function(mod)
       local kantoBalls = mod.find("kanto_balls")
       local api = kantoBalls and kantoBalls.exports
       if api and type(api.requestBallSlots) == "function" then
-        api.requestBallSlots(3)
+        -- One slot per Snag ball id (0.17.37: six with the three).
+        api.requestBallSlots(6)
       end
       if game and game.data and game.data.items then
-        local def = game.data.items.SNAG_BALL
-        if def then def.pocket = "BALL" end
-        local heist = game.data.items.HEIST_BALL
-        if heist then heist.pocket = "BALL" end
-        local kingpin = game.data.items.KINGPIN_BALL
-        if kingpin then kingpin.pocket = "BALL" end
+        for ballId in pairs(SNAG_BALL_TIERS) do
+          local def = game.data.items[ballId]
+          if def then def.pocket = "BALL" end
+        end
         local tape = game.data.items.OPEN_WATER_TAPE
         if tape then tape.pocket = "KEY_ITEM" end
       end
@@ -4920,9 +5023,12 @@ return function(mod)
       local snagDue = mod.save:get("g2_zapdos_sell_snag_paid", false) ~= true
       local heistDue = mod.save:get("g2_zapdos_sell_heist_paid", false) ~= true
       local addedSnag, addedHeist = false, false
+      local greatDue = Z.greatDue()
+      local addedGreat = false
       local function undo()
         if addedSnag then Bag.remove(save, "SNAG_BALL", 20, data) end
         if addedHeist then Bag.remove(save, "HEIST_BALL", 10, data) end
+        if addedGreat then Bag.remove(save, "TEAM_R_GREAT_BALL", 1, data) end
         I.putHeldBack(save, mon, heldItem)
       end
       if snagDue then
@@ -4943,6 +5049,14 @@ return function(mod)
         end
         addedHeist = true
       end
+      if greatDue then
+        if not Z.addGreat(save, data) then
+          undo()
+          mod.world:queueScript({ { "text", "No BALL room.\nClear your BAG." } })
+          return false
+        end
+        addedGreat = true
+      end
       if not Z.removeJobMon() then
         undo()
         errs("ZAPDOS SELL\nmon missing")
@@ -4950,13 +5064,33 @@ return function(mod)
       end
       if addedSnag then mod.save:set("g2_zapdos_sell_snag_paid", true) end
       if addedHeist then mod.save:set("g2_zapdos_sell_heist_paid", true) end
+      if addedGreat then mod.save:set(Z.GREAT_FLAG, true) end
       local paidNow = addedSnag or addedHeist
       Z.setResolved("SELL")
       -- One jingle for the whole settlement, on the page that names it.
       GiftLine.pages({ "One call. No names\nThe bird is gone." }, function()
-        GiftLine.line(paidNow, "SNAG_BALL", "Twenty SNAG BALLs.\nTen HEIST BALLs.")
+        GiftLine.line(paidNow, "SNAG_BALL", "Twenty SNAG BALLs.\nTen HEIST BALLs.",
+          function() Z.sayGreat(addedGreat) end)
       end)
       return true
+    end
+
+    -- 0.17.37: finishing PROTON's job pays one TEAM R GREAT
+    -- BALL, once per save, on SELL or RELEASE (KEEP's approved line is "No
+    -- payment follows"; Desk 2026-11-30, "SELL and RELEASE only"). Added inside each
+    -- finish's all-or-nothing sequence; the flag is written only once the
+    -- bird has left. The line is approved (Desk "Keep all three"): locked.
+    Z.GREAT_FLAG = "g2_zapdos_trgreat_paid"
+    function Z.greatDue()
+      return mod.save:get(Z.GREAT_FLAG, false) ~= true
+    end
+    function Z.addGreat(save, data)
+      -- gift_jingle: exempt (the line follows through Z.sayGreat)
+      return Bag.add(save, "TEAM_R_GREAT_BALL", 1, data) == true
+    end
+    function Z.sayGreat(gave)
+      if not gave then return end
+      GiftLine.say(mod, "TEAM_R_GREAT_BALL", "You earned this.\nTEAM R GREAT BALL.")
     end
 
     function Z.finishRelease()
@@ -4993,18 +5127,33 @@ return function(mod)
         end
         gaveTape = not held
       end
+      -- 0.17.37: the TEAM R GREAT BALL, all or nothing
+      -- with the tape.
+      local gaveGreat = false
+      if Z.greatDue() then
+        if not Z.addGreat(save, data) then
+          if gaveTape then Bag.remove(save, "OPEN_WATER_TAPE", 1, data) end
+          I.putHeldBack(save, mon, heldItem)
+          mod.world:queueScript({ { "text", "No BALL room.\nClear your BAG." } })
+          return false
+        end
+        gaveGreat = true
+      end
       if not Z.removeJobMon() then
         -- 0.17.32: no release, no tape.
         if gaveTape then Bag.remove(save, "OPEN_WATER_TAPE", 1, data) end
+        if gaveGreat then Bag.remove(save, "TEAM_R_GREAT_BALL", 1, data) end
         I.putHeldBack(save, mon, heldItem)
         errs("ZAP RELEASE\nmon missing")
         return false
       end
       if tapeDue then mod.save:set("g2_zapdos_tape_paid", true) end
+      if gaveGreat then mod.save:set(Z.GREAT_FLAG, true) end
       Z.setResolved("RELEASE")
       GiftLine.pages({ "The crate opens.\nZAPDOS takes wing.",
         "The storm breaks.\nThe sea goes still" }, function()
-        GiftLine.line(gaveTape, "OPEN_WATER_TAPE", "SEA SONG TAPE.\nNo station airs it")
+        GiftLine.line(gaveTape, "OPEN_WATER_TAPE", "SEA SONG TAPE.\nNo station airs it",
+          function() Z.sayGreat(gaveGreat) end)
       end)
       return true
     end
@@ -5782,11 +5931,14 @@ return function(mod)
       if ball == "SNAG_BALL" and F.isRui(mon) and F.ruiJob() then
         return true, 255
       end
-      if ball == "HEIST_BALL" and type(o) == "table" then
+      -- HEIST 2.0x; TEAM R GREAT 1.5x, Great Ball odds.
+      local boost = (ball == "HEIST_BALL" and 2.0)
+        or (ball == "TEAM_R_GREAT_BALL" and 1.5) or nil
+      if boost and type(o) == "table" then
         local boosted = {}
         for k, v in pairs(o) do boosted[k] = v end
         boosted.catchRate = math.min(255,
-          math.floor((tonumber(o.catchRate) or 45) * 2.0))
+          math.floor((tonumber(o.catchRate) or 45) * boost))
         return next_(ball, mon, def, boosted)
       end
       return next_(ball, mon, def, o)
