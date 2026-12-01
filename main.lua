@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.40"
+  local VERSION = "0.17.41"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -6137,12 +6137,25 @@ return function(mod)
       -- those snags read "trainer" and lost their VIP credit.
       local scriptedClass = payload.battle and payload.battle.trainer
         and payload.battle.trainer.classId
-      mon.snagFrom = (activeTrainer and activeTrainer.trainerClass)
+      -- 0.17.41 (trainer.party review finding 5,
+      -- confirmed at engine v0.4.8): talking to an already-beaten trainer
+      -- still emits world.trainer_engaged (World.lua beaten-flag branch) but
+      -- starts no battle, so activeTrainer outlived it; a scripted match with
+      -- no engage of its own (WCS NESSA, class MISTY) then stamped that
+      -- earlier trainer's class and no VIP. The engaged context only counts
+      -- when it is the trainer of THIS battle: battle.trainer.classId is the
+      -- class constant (World.lua opts.trainer.classId), the same form
+      -- resolveTrainerClassName gives.
+      local engaged = activeTrainer
+      if engaged and scriptedClass and engaged.trainerClass ~= scriptedClass then
+        engaged = nil
+      end
+      mon.snagFrom = (engaged and engaged.trainerClass)
           or scriptedClass
           or (payload.battle and payload.battle.opponentClass) or "trainer"
       mon.snagLevel = mon.level
-      mon.snagVip = activeTrainer and activeTrainer.vip == true
-        or (not activeTrainer and scriptedClass ~= nil
+      mon.snagVip = engaged and engaged.vip == true
+        or (not engaged and scriptedClass ~= nil
           and GOLD_VIP_CLASSES[scriptedClass] == true) or false
       -- Explicit false, never nil: nil is how a mon snagged before 0.14.41 is
       -- recognised for the one-time retro-fit at the fence.  A mark's OTHER

@@ -1,3 +1,12 @@
+## 0.17.41 - A snag remembers the right trainer (private test)
+
+**New in 0.17.41:** a POKEMON you snag is now always marked as taken from
+the trainer you were actually fighting. Before, talking to a trainer you had
+already beaten and then going straight into a scripted match (for example
+NESSA's on Route 32, with World Coronation Series) marked the snag with the
+earlier trainer instead, so a fence paid less for a POKEMON stolen from a
+famous trainer.
+
 ## 0.17.40 - SNAG BALL listed once in Red's marts (private test)
 
 **New in 0.17.40:** on Red, a mart that sells SNAG BALLs now lists them once
