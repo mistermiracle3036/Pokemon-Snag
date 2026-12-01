@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.38"
+  local VERSION = "0.17.39"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3191,12 +3191,42 @@ return function(mod)
             if party and #party == 3 then
               opts = opts or {}
               opts.party = party
+              -- Battle.new keeps this very table (src/battle/gen2/Battle.lua
+              -- self.party = opts.party), so the menus below can show it.
+              S.battleParty = party
             end
           end
           return original(self, opts, onDone)
         end
       end)
       if not ok then errs("SEWER PARTY\n%s", tostring(err)) end
+      -- 0.17.39 (conflict review, confirmed at engine
+      -- v0.4.8): BattleState:openShiftParty (src/ui/gen2/BattleState.lua, the
+      -- SHIFT-style "switch?" between enemy POKEMON) opens Gen2PartyMenu with
+      -- no `party`, so PartyMenu.new falls back to save.party and the row
+      -- picked is then used as an index into the round's three entrants
+      -- (Battle:shiftSwitch). Picking row 3 sent out entrant 3, not the
+      -- POKEMON shown. While a round is live, a battle party menu that came
+      -- without a party shows the round's party, as the regular switch menu
+      -- already does. Same shape as Indigo's own fix for its battles.
+      local ok2, err2 = pcall(function()
+        local PartyMenu = require("src.ui.gen2.PartyMenu")
+        PartyMenu._snagOriginals = PartyMenu._snagOriginals
+          or { new = PartyMenu.new }
+        local originalNew = PartyMenu._snagOriginals.new
+        if type(originalNew) ~= "function" then error("PartyMenu.new missing") end
+        PartyMenu.new = function(game, opts)
+          if S.battleActive and S.battleParty and type(opts) == "table"
+              and opts.battle and opts.party == nil then
+            local scoped = {}
+            for k, v in pairs(opts) do scoped[k] = v end
+            scoped.party = S.battleParty
+            opts = scoped
+          end
+          return originalNew(game, opts)
+        end
+      end)
+      if not ok2 then errs("SEWER MENU\n%s", tostring(err2)) end
     end
 
     function S.handleBattleEnd(result)
@@ -3204,6 +3234,7 @@ return function(mod)
       local stageNow = S.stage()
       S.battleActive = false
       S.battleKey = nil
+      S.battleParty = nil
       local world = mod.world:overworld()
       local foe = world and objectNamed(world, S.MAP, S.FOE_NAME)
       if foe then foe.trainer = nil end
@@ -6308,6 +6339,7 @@ return function(mod)
       Z.battleName = nil
       S.battleActive = false
       S.battleKey = nil
+      S.battleParty = nil
       S.scopedTeam = nil
     end
     mod.events:on("save.loading", function() S.clearBattleFlags() end)

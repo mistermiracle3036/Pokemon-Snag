@@ -1,3 +1,12 @@
+## 0.17.39 - The Sewers SHIFT list shows your entrants (private test)
+
+**New in 0.17.39:** with the battle style set to SHIFT, a Sewers circuit
+round asks whether to switch when the opponent sends out its next POKEMON.
+That list used to show your whole party while the round only uses your
+three entrants, so picking a row could send out a different POKEMON from
+the one you chose. The list now shows just the three entrants, as the
+normal switch menu already did.
+
 ## 0.17.38 - Soft reset no longer leaves a fight half-open (private test)
 
 **New in 0.17.38:** if you soft reset (A+B+START+SELECT) in the middle of
