@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.37"
+  local VERSION = "0.17.38"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -6284,6 +6284,34 @@ return function(mod)
     mod.events:on("battle.ended", function(ev)
       S.handleBattleEnd(ev and ev.result)
     end)
+
+    -- 0.17.38 (conflict review, confirmed at engine
+    -- v0.4.8): a soft reset (A+B+START+SELECT) runs Game2:softReset
+    -- (src/core/Game2.lua:385-390), which drops the stack and the world but
+    -- never emits battle.ended, and mods are not reloaded. Every flag above
+    -- stayed set into the next CONTINUE, so the next unrelated battle ran
+    -- Snag's startBattle wrapper (S.partyForBattle overwrote opts.party,
+    -- fighting beside Indigo's own wrapper) and its battle.ended wrote that
+    -- battle's result into the Sewers circuit or the ZAPDOS job. The save on
+    -- disk is from before that fight, so the flags are simply cleared: no
+    -- outcome is applied for a battle that never finished. save.loading is
+    -- emitted by Game2:continueGame before the world stands; save.created
+    -- covers NEW GAME after a reset.
+    function S.clearBattleFlags()
+      activeTrainer = nil
+      introBattleActive = false
+      contractBattleActive = false
+      ecruteakBattleActive = false
+      olivineBattleActive = false
+      R.battleActive = false
+      Z.battleActive = false
+      Z.battleName = nil
+      S.battleActive = false
+      S.battleKey = nil
+      S.scopedTeam = nil
+    end
+    mod.events:on("save.loading", function() S.clearBattleFlags() end)
+    mod.events:on("save.created", function() S.clearBattleFlags() end)
 
     mod.events:on("world.interacted", function(ev)
       if not pressKind(ev) then return end

@@ -1,3 +1,17 @@
+## 0.17.38 - Soft reset no longer leaves a fight half-open (private test)
+
+**New in 0.17.38:** if you soft reset (A+B+START+SELECT) in the middle of
+one of Pokemon Snag's fights, such as a Sewers circuit round or the ZAPDOS
+job, the next fight you start no longer acts as if that one were still going.
+Before, your next battle could be fought with the Sewers circuit's three
+stolen POKEMON instead of your own team, even at the Indigo Conference, and
+its result could be written into the circuit or the job. Nothing changes if
+you never soft reset.
+
+Behind the scenes: Pokemon Snag no longer asks to load after Pokeball
+Colors, which removes a load-order loop between the two mods. Nothing you
+see changes.
+
 ## 0.17.37 - Team Rocket's snag balls (private test)
 
 **New in 0.17.37:** three new balls that steal a trainer's POKEMON, just like

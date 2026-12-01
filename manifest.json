@@ -1,7 +1,7 @@
 {
   "id": "snag_quest",
   "name": "Pokemon Snag",
-  "version": "0.17.37",
+  "version": "0.17.38",
   "api": 2,
   "entry": "main.lua",
   "profile": "content",
@@ -15,7 +15,6 @@
   "dependencies": [],
   "optional_dependencies": [
     "SHINY_POKEMON",
-    "pokeball_colors",
     "kanto_balls"
   ],
   "conflicts": [],
