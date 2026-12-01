@@ -86,6 +86,8 @@ local function setup(opts)
       close = function() end } end },
     Z = { stage = function() return 0 end, RESOLVED = 9 },
     R = { jobId = function() return 0 end, stage = function() return 0 end, NONE = 0 },
+    -- 0.17.42: the snagBallIds export reads it (covered in snag_ball_ids_probe)
+    SNAG_BALL_TIERS = { SNAG_BALL = {} },
   }, { __index = _G })
   local chunk = assert(loadstring(body)); setfenv(chunk, env)
   local F, isReserved = chunk()

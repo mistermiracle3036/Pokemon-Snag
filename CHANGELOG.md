@@ -1,3 +1,9 @@
+## 0.17.42 - Shadow Pokemon knows every snag ball (private test)
+
+**New in 0.17.42:** Pokemon Snag now tells other mods which balls are snag
+balls. Shadow Pokemon uses that, so every snag ball, including any added
+later, is sure to catch NAPS's Shadow TEDDIURSA. Nothing else changes.
+
 ## 0.17.41 - A snag remembers the right trainer (private test)
 
 **New in 0.17.41:** a POKEMON you snag is now always marked as taken from

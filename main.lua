@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.41"
+  local VERSION = "0.17.42"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3464,6 +3464,15 @@ return function(mod)
     mod.exports.getFenceJob = function() return F.facts() end
     mod.exports.snag_quest = mod.exports.snag_quest or {}
     mod.exports.snag_quest.getFenceJob = mod.exports.getFenceJob
+    -- 0.17.42 (; contract snag-ball-ids, name approved
+    -- 2026-12-01): the set of every ball Snag's snag
+    -- rules cover, built from SNAG_BALL_TIERS so a ball added there is
+    -- published with it. A fresh copy: a reader cannot change Snag's table.
+    do
+      local ids = {}
+      for id in pairs(SNAG_BALL_TIERS) do ids[id] = true end
+      mod.exports.snag_quest.snagBallIds = ids
+    end
 
     -- A live job's target is spoken for.  Settling a repeat job or the
     -- ZAPDOS job needs that one Pokemon and no other, so no fence may buy
