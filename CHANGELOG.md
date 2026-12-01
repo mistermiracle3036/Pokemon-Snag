@@ -1,3 +1,8 @@
+## 0.17.36 - anima-nel in the credits (private test)
+
+**New in 0.17.36:** START > CREDITS now names anima-nel, the artist of the
+GRIMER you see in the Cianwood Sewers ring. Nothing else changes.
+
 ## 0.17.35 - "Save that BALL." (private test)
 
 **New in 0.17.35:** when the FOREMAN promises you the KINGPIN BALL, he now

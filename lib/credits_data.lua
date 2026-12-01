@@ -8,6 +8,15 @@
 -- An artist whose art is only in unreleased mods appears here the day
 -- that mod is released -- re-run the generator after any release.
 return {
+  { artist = "anima-nel",
+    works = { "Grimer" },
+    sections = { "pokemon" },
+    mods = { "Pokemon Snag" },
+    used = { "SNAG" },
+    characters = {
+      { credit = "Grimer", files = { snag_quest = { walk = "assets/grimer_anima.png", walkColour = true } }, name = "Grimer", used = { "SNAG" }, walk = "grimer_anima.png", walkBy = "anima-nel" },
+    },
+    source = "sprites/REGISTRY.json" },
   { artist = "SirWhibbles",
     works = { "Ariana", "Giovanni", "Petrel", "Proton" },
     sections = { "people" },
