@@ -1,3 +1,9 @@
+## 0.17.40 - SNAG BALL listed once in Red's marts (private test)
+
+**New in 0.17.40:** on Red, a mart that sells SNAG BALLs now lists them once
+even when another mod has already put SNAG BALL on that shelf. Nothing
+changes with today's set of mods.
+
 ## 0.17.39 - The Sewers SHIFT list shows your entrants (private test)
 
 **New in 0.17.39:** with the battle style set to SHIFT, a Sewers circuit

@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.39"
+  local VERSION = "0.17.40"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -7186,9 +7186,15 @@ return function(mod)
           if matches and sellSnagBallsUnlocked() then
             local copy = {}
             for k, v in pairs(entry) do copy[k] = v end
-            local martCopy = {}
-            for i, id in ipairs(entry.mart) do martCopy[i] = id end
-            martCopy[#martCopy + 1] = "SNAG_BALL"
+            local martCopy, stocked = {}, false
+            for i, id in ipairs(entry.mart) do
+              martCopy[i] = id
+              if id == "SNAG_BALL" then stocked = true end
+            end
+            -- 0.17.40: order-proof -- if another mod (e.g.
+            -- Pokeball Colors' DEV all-balls list) already put SNAG BALL on
+            -- this shelf, it is not listed twice.
+            if not stocked then martCopy[#martCopy + 1] = "SNAG_BALL" end
             copy.mart = martCopy
             return copy
           end
