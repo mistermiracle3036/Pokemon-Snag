@@ -1,3 +1,11 @@
+## 0.17.44 - Older saves get RUI's job (private test)
+
+**New in 0.17.44:** with Shadow Pokemon on, a save that took the sailor's old
+Route 29 job (the lass's MEOWTH) but never finished it now gets RUI's job
+instead. The lass no longer waits on Route 29, and the sailor offers RUI's
+job the next time you talk to him. Any SNAG BALL you already hold is kept.
+A save that already finished the lass job is unchanged.
+
 ## 0.17.43 - The Route 29 sailor talks after his offer (private test)
 
 **New in 0.17.43:** with one of LARRY's lent POKEMON in your party, the

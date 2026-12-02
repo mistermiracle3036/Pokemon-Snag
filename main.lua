@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.43"
+  local VERSION = "0.17.44"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3418,9 +3418,30 @@ return function(mod)
     function F.shadowActive() return mod.find("shadow_pokemon") ~= nil end
     local function fget(key, default) return mod.save:get("g2_fence_" .. key, default) end
     local function fset(key, v) mod.save:set("g2_fence_" .. key, v) end
-    -- The kind of job is fixed when it is TAKEN: a lass job stays a lass job if
-    -- Shadow Pokemon arrives later, and a Rui job stays one if it leaves.
+    -- The kind of job is fixed when it is TAKEN: a Rui job stays one if Shadow
+    -- Pokemon leaves, and a FINISHED lass job stays a lass job if it arrives.
     function F.ruiJob() return fget("mode", "") == "rui" end
+    -- 0.17.44:
+    --  a lass job taken but not done, on a save that now has Shadow
+    -- Pokemon, goes back to untaken, so the fence offers RUI's job instead and
+    -- no lass waits on ROUTE 29. A finished lass job (STAGE_DONE) is kept.
+    -- Asked at runtime only (map entry, press): Shadow loads after Snag.
+    function F.convertLass()
+      if stage() ~= STAGE_ARMED or F.ruiJob() or not F.shadowActive() then return false end
+      setStage(STAGE_NEW)
+      return true
+    end
+    -- Contract fence-job-kind (field name approved
+    -- 2026-12-01): "rui", "lass" or nil before any job. An unfinished lass
+    -- job seen by Shadow Pokemon reads nil: it is converted on the next ROUTE 29
+    -- entry or press, whichever mod's map.entered listener runs first.
+    function F.kind()
+      if F.ruiJob() then return "rui" end
+      local s = stage()
+      if s == STAGE_DONE then return "lass" end
+      if s == STAGE_ARMED then return (not F.shadowActive()) and "lass" or nil end
+      return nil
+    end
     function F.isRui(mon) return type(mon) == "table" and mon.storyId == RUI_STORY end
     -- A Shadow taken with a SNAG BALL is a RESCUE, not a theft (contract
     -- shadow-pokemon-flag: Snag reads mon.shadow to tell them apart). It stays
@@ -3440,6 +3461,7 @@ return function(mod)
         proofWith = with ~= "" and with or nil,
         proofPaid = fget("proofPaid", false) == true,
         soldRuiMeowth = fget("soldRuiMeowth", false) == true,
+        kind = F.kind(),
       }
     end
     function F.findRui()
@@ -4230,6 +4252,7 @@ return function(mod)
         end
 
         ensureSailor(world)
+        F.convertLass()
         -- a Rui job has no lass: Rui is Shadow Pokemon's NPC (shadow-opening)
         if stage() == STAGE_ARMED and not F.ruiJob() then spawnGirlForAmbush(world) end
       end)
@@ -4279,7 +4302,9 @@ return function(mod)
 
       -- Shadow opening: a Rui job, or a fresh one while Shadow Pokemon is
       -- active, is the fence's conversation. Asked here, at talk time. A lass
-      -- job already taken stays on the 0.17.2 path below, untouched.
+      -- job already taken stays on the 0.17.2 path below, untouched -- unless
+      -- it is unfinished and Shadow is on: then it converts first (0.17.44).
+      if isSailor then F.convertLass() end
       if isSailor and (F.ruiJob() or (stage() == STAGE_NEW and F.shadowActive())) then
         F.talk()
         return
@@ -6484,6 +6509,7 @@ return function(mod)
         cleanupPending = false
       end
       ensureSailor(world)
+      F.convertLass()
       if stage() == STAGE_ARMED and not F.ruiJob() then spawnGirlForAmbush(world) end
     end)
 

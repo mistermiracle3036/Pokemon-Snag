@@ -19,6 +19,7 @@ function F.loanOffer() F.loanOffered = true; log[#log + 1] = "offer"; return tru
 function F.talk() log[#log + 1] = "talk" end
 function F.ruiJob() return true end
 function F.shadowActive() return true end
+function F.convertLass() return false end -- 0.17.44; tested in fence_kind_probe
 local chunk = assert(load("return function()\n" .. body .. "\nreturn 'fell'\nend", "press", "t",
   setmetatable({ F = F, isSailor = true, stage = function() return 2 end, STAGE_NEW = 1 },
     { __index = _G })))()
