@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.42"
+  local VERSION = "0.17.43"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -4272,7 +4272,10 @@ return function(mod)
 
       -- LARRY's lent POKEMON in the party: that is what he talks about
       -- (0.17.21, contract adoption-loan-sale). Nothing lent: unchanged.
-      if isSailor and F.loanOffer() then return end
+      -- Once a visit (0.17.43 finding 2): after the offer was
+      -- made, by walk-by or press, the next press is his usual talk, so a
+      -- declined offer no longer hides RUI's job or the MEOWTH proof.
+      if isSailor and not F.loanOffered and F.loanOffer() then return end
 
       -- Shadow opening: a Rui job, or a fresh one while Shadow Pokemon is
       -- active, is the fence's conversation. Asked here, at talk time. A lass

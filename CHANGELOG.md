@@ -1,3 +1,10 @@
+## 0.17.43 - The Route 29 sailor talks after his offer (private test)
+
+**New in 0.17.43:** with one of LARRY's lent POKEMON in your party, the
+sailor on Route 29 makes his offer to buy it once a visit. Say no, and
+talking to him again gets his usual conversation, so RUI's job and showing
+him the MEOWTH can go ahead. Before, every talk repeated the offer.
+
 ## 0.17.42 - Shadow Pokemon knows every snag ball (private test)
 
 **New in 0.17.42:** Pokemon Snag now tells other mods which balls are snag
