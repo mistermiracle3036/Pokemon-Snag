@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.44"
+  local VERSION = "0.17.45"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3426,20 +3426,46 @@ return function(mod)
     -- Pokemon, goes back to untaken, so the fence offers RUI's job instead and
     -- no lass waits on ROUTE 29. A finished lass job (STAGE_DONE) is kept.
     -- Asked at runtime only (map entry, press): Shadow loads after Snag.
+    -- 0.17.45:
+    --  a FINISHED lass job is reopened instead. The intro
+    -- stage and reward stay DONE (Snag's later chain keys off them), the
+    -- player keeps the lass's MEOWTH and 5 BALLs, and the Rui job runs on
+    -- its own fence keys (g2_fence_rstage / g2_fence_rdone) through
+    -- F.jstage/F.jrewarded below, with RUI's fee payable on top.
+    function F.reopened() return fget("reopened", false) == true end
+    function F.jstage()
+      if F.reopened() then return tonumber(fget("rstage", STAGE_NEW)) or STAGE_NEW end
+      return stage()
+    end
+    function F.setJstage(v)
+      if F.reopened() then fset("rstage", v) else setStage(v) end
+    end
+    function F.jrewarded()
+      if F.reopened() then return fget("rdone", false) == true end
+      return rewardClaimed()
+    end
+    function F.setJrewarded()
+      if F.reopened() then fset("rdone", true) else setRewardClaimed(true) end
+    end
     function F.convertLass()
-      if stage() ~= STAGE_ARMED or F.ruiJob() or not F.shadowActive() then return false end
-      setStage(STAGE_NEW)
-      return true
+      if F.ruiJob() or F.reopened() or not F.shadowActive() then return false end
+      local s = stage()
+      if s == STAGE_ARMED then setStage(STAGE_NEW); return true end
+      if s == STAGE_DONE then fset("reopened", true); return true end
+      return false
     end
     -- Contract fence-job-kind (field name approved
-    -- 2026-12-01): "rui", "lass" or nil before any job. An unfinished lass
-    -- job seen by Shadow Pokemon reads nil: it is converted on the next ROUTE 29
-    -- entry or press, whichever mod's map.entered listener runs first.
+    -- 2026-12-01): "rui", "lass" or nil before any job. A lass job seen
+    -- by Shadow Pokemon reads nil (0.17.45: finished ones too): it is
+    -- converted on the next ROUTE 29 entry or press, whichever mod's
+    -- map.entered listener runs first, so RUI is placed as on a new game.
     function F.kind()
       if F.ruiJob() then return "rui" end
+      if F.reopened() then return nil end
       local s = stage()
-      if s == STAGE_DONE then return "lass" end
-      if s == STAGE_ARMED then return (not F.shadowActive()) and "lass" or nil end
+      if s == STAGE_ARMED or s == STAGE_DONE then
+        return (not F.shadowActive()) and "lass" or nil
+      end
       return nil
     end
     function F.isRui(mon) return type(mon) == "table" and mon.storyId == RUI_STORY end
@@ -3708,7 +3734,7 @@ return function(mod)
     -- records nothing, so a revisit simply offers again, and only TAKE THE
     -- JOB ever grants the tutorial Ball (no accidental acceptance).
     function F.accept()
-      if F.ruiJob() or stage() ~= STAGE_NEW then return end
+      if F.ruiJob() or F.jstage() ~= STAGE_NEW then return end
       local inv = mod.game and mod.game.save and mod.game.save.inventory
       local gave = false
       if (tonumber(inv and inv.SNAG_BALL) or 0) < 1 then
@@ -3719,7 +3745,7 @@ return function(mod)
       end
       fset("mode", "rui")
       fset("accepted", true)
-      setStage(STAGE_ARMED)
+      F.setJstage(STAGE_ARMED)
       GiftLine.line(gave, "SNAG_BALL", "The job is yours.\nOne SNAG BALL.", function()
         I.say({ "The woman's east\nof here. Find her.",
           "Target: MEOWTH.\nShe has only one.",
@@ -3767,8 +3793,8 @@ return function(mod)
         return
       end
       fset("proofPaid", true)
-      setStage(STAGE_DONE)
-      setRewardClaimed(true)
+      F.setJstage(STAGE_DONE)
+      F.setJrewarded()
       -- He lets slip who he sells to. Shadow Pokemon reads proofPaid as the
       -- player knowing the fence's customer (Rui's DEDUCTION row), so this is
       -- said exactly when, and only when, proofPaid is set (0.17.4).
@@ -3787,7 +3813,7 @@ return function(mod)
           "Show it to me.\nI pay 5 BALLs." }, F.offerMenu)
         return
       end
-      if rewardClaimed() then I.afterMenu(); return end
+      if F.jrewarded() then I.afterMenu(); return end
       if fget("proofShown", false) == true then F.pay(); return end
       local mon, where = F.findRui()
       local kind = mon and (mon.onLoanFrom == "rui" and "loan"
@@ -3810,11 +3836,11 @@ return function(mod)
         I.say({ "Bring her MEOWTH.\nShow it to me." })
         return
       end
-      if stage() == STAGE_DONE then
+      if F.jstage() == STAGE_DONE then
         -- Stolen, then gone without ever being shown (sold, released,
         -- traded). Close the job with no proof pay rather than strand the
         -- rest of Snag behind a Pokemon the player no longer has.
-        setRewardClaimed(true)
+        F.setJrewarded()
         I.say({ "No MEOWTH to show?\nThen no fee.",
           "Still want work?\nTry ROUTE 36." })
         return
@@ -4305,7 +4331,7 @@ return function(mod)
       -- job already taken stays on the 0.17.2 path below, untouched -- unless
       -- it is unfinished and Shadow is on: then it converts first (0.17.44).
       if isSailor then F.convertLass() end
-      if isSailor and (F.ruiJob() or (stage() == STAGE_NEW and F.shadowActive())) then
+      if isSailor and (F.ruiJob() or (F.jstage() == STAGE_NEW and F.shadowActive())) then
         F.talk()
         return
       end
@@ -6217,9 +6243,9 @@ return function(mod)
       -- battle through this same Snag route. The fence named it, so it is a
       -- bounty exactly like the lass's; the theft also opens the Route 36
       -- fence (STAGE_DONE), and the 5-Ball fee still waits for the proof.
-      if F.isRui(mon) and F.ruiJob() and stage() == STAGE_ARMED then
+      if F.isRui(mon) and F.ruiJob() and F.jstage() == STAGE_ARMED then
         mon.snagBounty = true
-        setStage(STAGE_DONE)
+        F.setJstage(STAGE_DONE)
       end
       if contractBattleActive and contractStage() == CONTRACT_ACTIVE then
         local c = CONTRACTS[contractChoice() or ""]

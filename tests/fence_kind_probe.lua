@@ -18,6 +18,9 @@ local function run(store, shadowOn)
     fget = function(k, d) local v = store["g2_fence_" .. k]; if v == nil then return d end; return v end,
     stage = function() return tonumber(store.g2_intro_stage or 0) or 0 end,
     setStage = function(v) store.g2_intro_stage = v end,
+    fset = function(k, v) store["g2_fence_" .. k] = v end,
+    rewardClaimed = function() return store.g2_intro_rewarded == true end,
+    setRewardClaimed = function(v) store.g2_intro_rewarded = v and true or false end,
   }, { __index = _G })
   F.shadowActive = function() return shadowOn end
   assert(load(body, "fence", "t", env))()
@@ -51,12 +54,47 @@ check("lass armed, Shadow: converts", F.convertLass() == true and s.g2_intro_sta
 check("converted: second call no-op", F.convertLass() == false and s.g2_intro_stage == 0)
 check("converted: no rui flags written", s.g2_fence_mode == nil and s.g2_fence_accepted == nil)
 
--- Lass job finished (paid or not): kept as lass either way.
+-- Lass job finished, Shadow OFF: kept as lass (0.17.2 path, locked).
+s = { g2_intro_stage = 2, g2_intro_rewarded = true }
+F = run(s, false)
+check("lass done, no Shadow: kind lass", F.facts().kind == "lass")
+check("lass done, no Shadow: kept", F.convertLass() == false and s.g2_fence_reopened == nil)
+
+-- Lass job finished, Shadow ON (0.17.45, Desk "A: reopen it"): reopened on
+-- the fence keys; the intro stage and reward (Snag's chain) never move.
 for _, rewarded in ipairs({ true, false }) do
   s = { g2_intro_stage = 2, g2_intro_rewarded = rewarded }
   F = run(s, true)
-  check("lass done: kind lass", F.facts().kind == "lass")
-  check("lass done: kept", F.convertLass() == false and s.g2_intro_stage == 2)
+  check("lass done, Shadow: kind nil before convert", F.facts().kind == nil)
+  check("lass done, Shadow: reopens", F.convertLass() == true and s.g2_fence_reopened == true)
+  check("reopened: intro stage kept", s.g2_intro_stage == 2 and s.g2_intro_rewarded == rewarded)
+  check("reopened: job stage NEW", F.jstage() == 0 and F.jrewarded() == false)
+  check("reopened: kind nil", F.facts().kind == nil)
+  check("reopened: second convert no-op", F.convertLass() == false)
+  -- Take RUI's job, steal, get paid: only the fence keys move.
+  s.g2_fence_mode = "rui"; s.g2_fence_accepted = true
+  F.setJstage(1)
+  check("reopened accept: rstage armed, intro kept", s.g2_fence_rstage == 1 and s.g2_intro_stage == 2)
+  check("reopened accept: kind rui", F.facts().kind == "rui")
+  F.setJstage(2); F.setJrewarded()
+  check("reopened paid: rdone, intro kept", s.g2_fence_rdone == true and F.jrewarded() == true
+    and s.g2_intro_stage == 2 and s.g2_intro_rewarded == rewarded)
+end
+
+-- A plain Rui job (never a lass) still drives the intro stage, as before.
+s = { g2_fence_mode = "rui", g2_fence_accepted = true }
+F = run(s, true)
+F.setJstage(1); check("plain rui: intro stage armed", s.g2_intro_stage == 1 and s.g2_fence_rstage == nil)
+F.setJrewarded(); check("plain rui: intro rewarded", s.g2_intro_rewarded == true and s.g2_fence_rdone == nil)
+
+-- The Rui job's own code goes through the job helpers, never the intro ones.
+for _, fn in ipairs({ "function F.accept()", "function F.pay()", "function F.talk()" }) do
+  local i = assert(src:find(fn, 1, true), fn)
+  local j = src:find("\n    function ", i + 1, true) or #src
+  local seg = src:sub(i, j)
+  check(fn .. ": no direct setStage/setRewardClaimed/rewardClaimed()",
+    not seg:find("setStage(", 1, true) and not seg:find("setRewardClaimed(", 1, true)
+      and not seg:find("rewardClaimed()", 1, true))
 end
 
 -- Other facts unchanged.

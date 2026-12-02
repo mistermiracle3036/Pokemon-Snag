@@ -1,3 +1,11 @@
+## 0.17.45 - Finished the old job? RUI's job is open too (private test)
+
+**New in 0.17.45:** with Shadow Pokemon on, a save that already finished the
+sailor's old Route 29 job (the lass's MEOWTH) can now take RUI's job as well.
+Talk to the sailor on Route 29 and he offers it. You keep the lass's MEOWTH
+and the SNAG BALLs he paid you, and RUI's job pays its own fee on top.
+Everything you unlocked after the old job stays unlocked.
+
 ## 0.17.44 - Older saves get RUI's job (private test)
 
 **New in 0.17.44:** with Shadow Pokemon on, a save that took the sailor's old
