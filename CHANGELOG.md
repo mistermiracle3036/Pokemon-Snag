@@ -1,3 +1,13 @@
+## 0.17.48 - Snags no longer blank the battle (private test)
+
+**New in 0.17.48:**
+- Snagging a trainer's Pokemon while they still had more (for example BEA's
+  TYROGUE) could make both Pokemon, the HP bars and the text box disappear
+  until the battle ended. The battle now carries on looking normal.
+- With Modern Battles' EXP. SHARE on, a snag now gives the rest of your team
+  their share of EXP, the same as knocking that Pokemon out. Before, only the
+  Pokemon that fought got any.
+
 ## 0.17.47 - AURA BALL snags Shadow Pokemon (private test)
 
 **New in 0.17.47:** with Too Many Balls and Shadow Pokemon, the crafted AURA

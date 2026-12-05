@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.47"
+  local VERSION = "0.17.48"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -6074,6 +6074,21 @@ return function(mod)
               and parked.keepSprites and parked:done() then
             self.anim = nil
           end
+          -- 0.17.48 (REQUESTS 1600 note 27, starred): since engine v0.4.6
+          -- clearCaptureScreen leaves `captureScreen = "cleared"` and nothing
+          -- resets it (src/ui/gen2/BattleState.lua v0.4.8: drawPics,
+          -- drawEnemyHud, drawPlayerHud and drawBottom all return while it is
+          -- set). A wild catch ends the battle there; a snag that leaves the
+          -- trainer more Pokemon kept it, so both battlers, the HUD and the
+          -- text box vanished until the battle ended (BEA's TYROGUE). The
+          -- capture-clear event always runs before this one, so the screen
+          -- is over: drop the leftover state. An active "naming"/"dexpic"
+          -- screen is never touched.
+          if self.captureScreen == "cleared" then
+            self.captureScreen = nil
+            self.captureFade = nil
+            self.dexPicMon = nil
+          end
           local battle = self.battle
           if battle and battle.enemy then
             local caught = battle.enemy
@@ -6098,6 +6113,14 @@ return function(mod)
             battle._snagReplacing = true
             battle.over = false
             battle.outcome = nil
+            -- 0.17.48 (REQUESTS 1600 note 16): the ghost's faint pays the
+            -- snag's EXP as an ordinary faint (Battle.lua resolveFaints ->
+            -- awardExperience), but Battle:caught had left caughtHandled set,
+            -- and Modern Battles' EXP. SHARE skips the bench whenever it is
+            -- set (its guard against a WILD catch's silent award). The catch
+            -- is finished, and the next throw clears it anyway (below), so
+            -- clear it now: a snag pays EXP. SHARE like a knockout.
+            battle.caughtHandled = nil
             battle:resolveFaints()
             self:pushAll(battle:takeEvents())
             return self:advanceQueue()
