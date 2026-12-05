@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.46"
+  local VERSION = "0.17.47"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3477,6 +3477,18 @@ return function(mod)
       return type(mon) == "table" and (mon.shadow == true
         or mon.purified == true or mon.shadowFrom ~= nil)
     end
+    -- 0.17.47 (REQUESTS 1528 Q3b; developer via the Desk 2026-12-04, option A,
+    -- ledger aura-trainer-1528): Too Many Balls' AURA BALL and AURA BALL+ are a
+    -- snag throw ONLY at a trainer's Shadow Pokemon (shadow-pokemon-flag:
+    -- mon.shadow == true), and then count as a snag under every rule below. At
+    -- an ordinary trainer Pokemon they get the game's own block, like any
+    -- non-snag ball. Deliberately NOT in SNAG_BALL_TIERS: that table (and the
+    -- snagBallIds export built from it) means "can take ANY trainer Pokemon".
+    -- Snag never calls openHeart; Too Many Balls does, on pokemon.caught.
+    F.AURA = { AURA_BALL = true, AURA_BALL_OC = true }
+    function F.auraSnag(itemId, mon)
+      return F.AURA[itemId] == true and type(mon) == "table" and mon.shadow == true
+    end
     -- Durable, set once, never cleared (contract). proofWith: "loan"/"snagged".
     function F.facts()
       local with = fget("proofWith", "")
@@ -6110,7 +6122,8 @@ return function(mod)
       end
 
       BattleState.throwBallAtTrainer = function(self, itemId)
-        if not SNAG_BALL_TIERS[itemId] then
+        if not SNAG_BALL_TIERS[itemId]
+            and not F.auraSnag(itemId, self.battle and self.battle.enemy) then
           return originals.throwBallAtTrainer(self, itemId)
         end
         -- Snag guard (contract `snag-guard`, exchange/CONTRACTS.md).
@@ -6176,7 +6189,8 @@ return function(mod)
 
     mod.events:on("pokemon.caught", function(payload)
       if not payload or not payload.mon then return end
-      if not SNAG_BALL_TIERS[payload.ball] then return end
+      if not SNAG_BALL_TIERS[payload.ball]
+          and not F.auraSnag(payload.ball, payload.mon) then return end
       -- A snag is a THEFT, so it only exists in a trainer battle.  The engine
       -- lets a Snag-tier ball be thrown at a wild Pokemon like any other ball
       -- (src/ui/gen2/BattleState.lua useItem sends the wild arm straight to

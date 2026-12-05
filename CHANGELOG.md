@@ -1,3 +1,10 @@
+## 0.17.47 - AURA BALL snags Shadow Pokemon (private test)
+
+**New in 0.17.47:** with Too Many Balls and Shadow Pokemon, the crafted AURA
+BALL and AURA BALL+ can now be thrown at a trainer's Shadow Pokemon. A catch
+counts as a snag, just like one made with a SNAG BALL. Thrown at a trainer's
+ordinary Pokemon, they are blocked like any other ball.
+
 ## 0.17.46 - Tidier credits list (private test)
 
 **New in 0.17.46:** the CREDITS screen now lists a prop used by several mods
