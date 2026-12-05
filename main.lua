@@ -44,7 +44,7 @@ return function(mod)
   -- "Pokemon Snag nil loaded" and BattleState._snagQuestWrapped, the
   -- stamp that answers "which code is live", was stamped nil. Keep this
   -- at the top; keep it equal to manifest.json.
-  local VERSION = "0.17.48"
+  local VERSION = "0.17.49"
   mod.exports.version = VERSION
 
   -- In-game artist credits (0.17.12): START -> CREDITS.
@@ -3716,16 +3716,68 @@ return function(mod)
       end)
     end
 
+    -- BRANCHING OPENING (0.17.49, REQUESTS 1600 note 44; lines approved by
+    -- the developer via the Desk 2026-12-05, exchange/outbox/snag-intro-1600/
+    -- DRAFT_LINES.md -- LOCKED). He names the lead Pokemon; an asked row
+    -- drops out for this visit (F.asked, reset on map.entered); WHY ME?
+    -- opens WHO IS SHE?, THE TOOL? opens WHY TRUST YOU?; after NO DEAL the
+    -- next visit opens short (Rui job: g2_fence_refused, the contract field;
+    -- lass job: its own g2_intro_refused, so the contract field keeps
+    -- meaning the Rui job only).
+    F.asked = {}
+    function F.leadPages(pitch)
+      local out = {}
+      local party = mod.game and mod.game.save and mod.game.save.party
+      for _, mon in ipairs(party or {}) do
+        if type(mon) == "table" and mon.isEgg ~= true then
+          out = { "Psst. You there.\nNice " .. monName(mon) .. ".",
+            "Strong enough to\nwin a fight?" }
+          break
+        end
+      end
+      for _, p in ipairs(pitch) do out[#out + 1] = p end
+      return out
+    end
+    function F.rows()
+      local a, rows = F.asked, {}
+      if not a.why then
+        rows[#rows + 1] = { label = "WHY ME?", value = "why", reply = "Why me?" }
+      elseif not a.who then
+        rows[#rows + 1] = { label = "WHO IS SHE?", value = "who", reply = "Who is she?" }
+      end
+      if not a.tool then
+        rows[#rows + 1] = { action = "TOOL", label = "THE TOOL?", value = "tool", reply = "What is this tool?" }
+      elseif not a.trust then
+        rows[#rows + 1] = { label = "WHY TRUST YOU?", value = "trust", reply = "Why trust you?" }
+      end
+      rows[#rows + 1] = { action = "ACCEPT", label = "TAKE THE JOB", value = "accept", reply = "I'll take the job." }
+      rows[#rows + 1] = { label = "NO DEAL", value = "leave", reply = "No deal." }
+      return rows
+    end
+    -- The follow-ups; true when the row was one of them (answered, re-menu).
+    function F.followUp(value, lass, again)
+      F.asked[value] = true
+      if value == "who" then
+        I.say({ lass and "Rich collector.\nNever pays." or "She sees things\nothers miss.",
+          "Bad for business.\nMine, anyway." }, again)
+      elseif value == "trust" then
+        I.say({ "You don't. You\ntrust the BALL.",
+          "The BALL comes\nfirst. Pay after." }, again)
+      else
+        return false
+      end
+      return true
+    end
+    F.BACK = { "Back again?\nThought it over?", "Same job. MEOWTH\nfor 5 BALLs." }
+
     function I.offerMenu()
       local game = mod.game
       if not (game and game.stack) then return end
-      game.stack:push(ListMenu.new(game, "OUTSTANDING DEBT", {
-        { label = "WHY ME?", value = "why", reply = "Why me?" },
-        { action = "TOOL", label = "THE TOOL?", value = "tool", reply = "What is this tool?" },
-        { action = "ACCEPT", label = "TAKE THE JOB", value = "accept", reply = "I'll take the job." },
-        { label = "NO DEAL", value = "leave", reply = "No deal." },
-      }, { onChoose = function(item, menu)
+      game.stack:push(ListMenu.new(game, "OUTSTANDING DEBT", F.rows(),
+      { onChoose = function(item, menu)
         menu:close()
+        if item.value == "why" or item.value == "tool" then F.asked[item.value] = true end
+        if F.followUp(item.value, true, I.offerMenu) then return end
         if item.value == "accept" then I.accept()
         elseif item.value == "why" then
           I.say({ "She knows my face.\nNot yours.",
@@ -3737,7 +3789,10 @@ return function(mod)
             "And useful scraps.\nThis is one.",
             "A SNAG BALL takes\na trainer's mon.",
             "Not borrowing.\nNot a rescue." }, I.offerMenu)
-        else I.say({ "No deal? Fine.\nKeep walking." }) end
+        else
+          mod.save:set("g2_intro_refused", true)
+          I.say({ "No deal? Fine.\nKeep walking." })
+        end
       end, onCancel = function() end }))
     end
 
@@ -3769,13 +3824,11 @@ return function(mod)
     function F.offerMenu()
       local game = mod.game
       if not (game and game.stack) then return end
-      game.stack:push(ListMenu.new(game, "OUTSTANDING DEBT", {
-        { label = "WHY ME?", value = "why", reply = "Why me?" },
-        { action = "TOOL", label = "THE TOOL?", value = "tool", reply = "What is this tool?" },
-        { action = "ACCEPT", label = "TAKE THE JOB", value = "accept", reply = "I'll take the job." },
-        { label = "NO DEAL", value = "leave", reply = "No deal." },
-      }, { onChoose = function(item, menu)
+      game.stack:push(ListMenu.new(game, "OUTSTANDING DEBT", F.rows(),
+      { onChoose = function(item, menu)
         menu:close()
+        if item.value == "why" or item.value == "tool" then F.asked[item.value] = true end
+        if F.followUp(item.value, false, F.offerMenu) then return end
         if item.value == "accept" then F.accept()
         elseif item.value == "why" then
           I.say({ "She knows my face.\nNot yours.",
@@ -3818,11 +3871,12 @@ return function(mod)
 
     function F.talk()
       if not F.ruiJob() then
-        I.say({ "Got time for work?\nNot honest work.",
+        if fget("refused", false) == true then I.say(F.BACK, F.offerMenu); return end
+        I.say(F.leadPages({ "Got time for work?\nNot honest work.",
           "A woman out east.\nAsks questions.",
           "I want her MEOWTH\ntaken off her.",
           "That's theft.\nYour choice.",
-          "Show it to me.\nI pay 5 BALLs." }, F.offerMenu)
+          "Show it to me.\nI pay 5 BALLs." }), F.offerMenu)
         return
       end
       if F.jrewarded() then I.afterMenu(); return end
@@ -4047,7 +4101,7 @@ return function(mod)
 
     -- Walking past: once a visit, on the step that lands beside him.
     mod.events:on("map.entered", function(ev)
-      if ev and ev.mapId == MAP then F.loanOffered = false end
+      if ev and ev.mapId == MAP then F.loanOffered = false; F.asked = {} end
     end)
     mod.events:on("world.stepped", function(ev)
       if not ev or ev.mapId ~= MAP or F.loanOffered then return end
@@ -4414,11 +4468,14 @@ return function(mod)
         end)
         return
       end
-      I.say({ "Got time for work?\nNot honest work.",
+      if mod.save:get("g2_intro_refused", false) == true then
+        I.say(F.BACK, I.offerMenu); return
+      end
+      I.say(F.leadPages({ "Got time for work?\nNot honest work.",
         "A collector took\nmy goods. No pay.",
         "I want her MEOWTH\ntaken in return.",
         "That's theft.\nYour choice.",
-        "Five SNAG BALLs.\nKeep it or sell." }, I.offerMenu)
+        "Five SNAG BALLs.\nKeep it or sell." }), I.offerMenu)
     end)
 
     ------------------------------------------------------------------

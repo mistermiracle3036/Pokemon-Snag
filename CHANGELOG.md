@@ -1,3 +1,13 @@
+## 0.17.49 - The sailor's pitch talks back (private test)
+
+**New in 0.17.49:** the sailor on Route 29 who offers the first job is a
+livelier conversation.
+- He notices your lead Pokemon by name before he makes his pitch.
+- Once you ask a question, it leaves the menu. WHY ME? opens a new question,
+  WHO IS SHE?, and THE TOOL? opens WHY TRUST YOU?.
+- If you said NO DEAL last time, he skips the pitch when you come back and
+  just asks whether you have thought it over.
+
 ## 0.17.48 - Snags no longer blank the battle (private test)
 
 **New in 0.17.48:**
