@@ -1,3 +1,9 @@
+## 0.17.46 - Tidier credits list (private test)
+
+**New in 0.17.46:** the CREDITS screen now lists a prop used by several mods
+on one row, with the mods that use it, instead of one row per mod. Nothing
+else changes.
+
 ## 0.17.45 - Finished the old job? RUI's job is open too (private test)
 
 **New in 0.17.45:** with Shadow Pokemon on, a save that already finished the

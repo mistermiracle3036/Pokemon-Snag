@@ -30,7 +30,16 @@
 -- "Yes, build it" on UI Theme's mock): under UI THEME's DEX+WATCH both pages
 -- draw through ui_theme's look.credits; VANILLA and no ui_theme draw the
 -- approved white pages unchanged.
-local LIB_VERSION = 8
+-- v9 (2026-12-02, developer: "fix credits book"; REQUESTS 1424, 1440, 1224,
+-- 1222, 1431): USED IN is each work's own, so two mods' same-worded props are
+-- two rows and neither borrows the other's mods; a character page opened and
+-- answered before its first draw no longer does nil arithmetic; CREDITS opens
+-- on Gen 1, where the overworld stays under the START menu; art is found in
+-- the folder its mod is installed in when that is not mods/<id>.
+-- v10 (2026-12-02, developer via the Desk: "One row, a list per mod"): a
+-- counted work ("Props and UI (76)") is ONE row per artist, "Props and UI",
+-- whose page lists each mod with its count; wide USED IN names go one a row.
+local LIB_VERSION = 10
 local DESC = { "Who made", "the art" }
 local ROW_ID = "credits:book"
 local CRYSTAL = "CRYSTAL"
@@ -158,12 +167,43 @@ function Credits.attach(mod, initialEntries)
     for row in pairs(contributions) do syncRow(row) end
     return true
   end
+  -- v9 (REQUESTS 1424/1440): USED IN belongs to the WORK, not the artist.
+  -- Each embedded copy adds its own slice. A work with no character record
+  -- ("Props and UI (1)") keeps the mods of the slice it came in, and the same
+  -- words from a slice used by other mods are a different asset, so they stay
+  -- a row of their own. Characters still merge by credit (one character is
+  -- one piece of art); their USED IN comes from the character record.
+  local function usedOf(entry)
+    local used = {}
+    if #entry.used > 0 then union(used, entry.used)
+    else
+      for _, m in ipairs(entry.mods) do used[#used + 1] = m:upper() end
+    end
+    table.sort(used)
+    return used
+  end
+  local function mergeWorks(target, works, used, characters)
+    local sig = table.concat(used, "\n")
+    for _, work in ipairs(works) do
+      local found
+      for i, w in ipairs(target.works) do
+        if w == work and (characters[work] or target.workSig[i] == sig) then found = i; break end
+      end
+      if found then
+        union(target.workUsed[found], used)
+      else
+        local i = #target.works + 1
+        target.works[i], target.workSig[i], target.workUsed[i] = work, sig, {}
+        union(target.workUsed[i], used)
+      end
+    end
+  end
   local function mergedEntries(rawEntries)
     local entries, byArtist, chars = {}, {}, {}
     for _, entry in ipairs(copyEntries(rawEntries)) do
       local existing = byArtist[entry.artist]
+      local works, used = entry.works, usedOf(entry)
       if existing then
-        union(existing.works, entry.works)
         union(existing.mods, entry.mods)
         union(existing.commissions, entry.commissions)
         union(existing.sections, entry.sections)
@@ -171,10 +211,13 @@ function Credits.attach(mod, initialEntries)
         existing.source = existing.source or entry.source
         existing.note = existing.note or entry.note
       else
+        existing = entry
         entries[#entries + 1], byArtist[entry.artist] = entry, entry
         chars[entry] = {}
+        entry.works, entry.workSig, entry.workUsed = {}, {}, {}
       end
-      mergeCharacters(chars[byArtist[entry.artist]], entry.characters)
+      mergeCharacters(chars[existing], entry.characters)
+      mergeWorks(existing, works, used, chars[existing])
     end
     for _, entry in ipairs(entries) do
       entry.charactersBy = chars[entry]
@@ -237,6 +280,7 @@ function Credits.attach(mod, initialEntries)
   end
   local base = (type(mod.path) == "string" and mod.path:match("^(.*/)[^/]*$")) or "mods/"
   local images, reported = {}, {}
+  local openFolders = {} -- mod id -> installed folder, set by open (v9)
   local function report(message)
     if reported[message] then return end
     reported[message] = true
@@ -290,7 +334,8 @@ function Credits.attach(mod, initialEntries)
       local f = c.files[id]
       local rel = f[role]
       if rel and installed(id) then
-        local path = base .. id .. "/" .. rel
+        local folder = optionalString(openFolders[id])
+        local path = (folder and folder:gsub("/+$", "") .. "/" or base .. id .. "/") .. rel
         if image(path) then return path, isColour(path, f[role .. "Colour"]) end
       end
     end
@@ -304,7 +349,8 @@ function Credits.attach(mod, initialEntries)
     end
   end
 
-  local function open(game, rawEntries)
+  local function open(game, rawEntries, folders)
+    openFolders = type(folders) == "table" and folders or {}
     local entries = mergedEntries(rawEntries)
     local data = game.data or {}
     local Palettes = engine("src.world.gen2.Palettes")
@@ -458,38 +504,59 @@ function Credits.attach(mod, initialEntries)
     local function rowsFor(entry)
       local rows = {}
       local by = entry.charactersBy or {}
-      local function add(work)
+      -- used: that work's own USED IN (v9), nil for a commission
+      local function add(work, used)
         local c = by[work]
-        rows[#rows + 1] = { text = c and c.name or work, work = work, character = c }
+        rows[#rows + 1] = { text = c and c.name or work, work = work, character = c, used = used }
       end
       -- Several embedded copies each add their slice, so sort what is shown
-      -- by the name on the row.
+      -- by the name on the row (then by its mods, for two same-named works).
       local function sorted(list)
         local copy = {}
-        for i, w in ipairs(list) do copy[i] = w end
+        for i, w in ipairs(list) do copy[i] = type(w) == "table" and w or { work = w } end
         table.sort(copy, function(a, b)
-          local an = (by[a] and by[a].name or a):lower()
-          local bn = (by[b] and by[b].name or b):lower()
-          if an == bn then return a < b end
-          return an < bn
+          local an = (by[a.work] and by[a.work].name or a.work):lower()
+          local bn = (by[b.work] and by[b.work].name or b.work):lower()
+          if an ~= bn then return an < bn end
+          if a.work ~= b.work then return a.work < b.work end
+          return table.concat(a.used or {}, ",") < table.concat(b.used or {}, ",")
         end)
         return copy
       end
       -- "via <pack>: a, b, c" (art that came through a pack) is a heading and
       -- one row per item, so no credited word is cut off at the row's edge
       local plain, packs = {}, {}
-      for _, work in ipairs(entry.works) do
+      local workUsed = entry.workUsed or {}
+      -- v10 (developer 2026-12-02, Desk: "One row, a list per mod"): a
+      -- counted work with no character record ("Props and UI (76)") is one
+      -- row per artist under its name without the count ("Props and UI"),
+      -- and its page lists each mod with its own count: "THE TABLE (76)".
+      local counted = {}
+      for i, work in ipairs(entry.works) do
         local pack, items = work:match("^(via [^:]+):%s*(.+)$")
-        if pack then packs[#packs + 1] = { pack = pack, items = items } else plain[#plain + 1] = work end
+        local name, n = work:match("^(.-)%s+%((%d+)%)$")
+        if pack then packs[#packs + 1] = { pack = pack, items = items, used = workUsed[i] }
+        -- only a slice from ONE mod has a count that belongs to that mod; a
+        -- count shared by several (Credits Book's own table) keeps its row
+        elseif name and name ~= "" and not by[work] and not by[name]
+          and workUsed[i] and #workUsed[i] == 1 then
+          local group = counted[name]
+          if not group then
+            group = { work = name, used = {} }
+            counted[name] = group
+            plain[#plain + 1] = group
+          end
+          union(group.used, { workUsed[i][1] .. " (" .. n .. ")" })
+        else plain[#plain + 1] = { work = work, used = workUsed[i] } end
       end
-      for _, work in ipairs(sorted(plain)) do add(work) end
+      for _, w in ipairs(sorted(plain)) do add(w.work, w.used) end
       for _, p in ipairs(packs) do
         for _, line in ipairs(wrap(p.pack .. ":", 144)) do rows[#rows + 1] = { text = line, heading = true } end
-        for item in p.items:gmatch("[^,]+") do add((item:gsub("^%s+", ""):gsub("%s+$", ""))) end
+        for item in p.items:gmatch("[^,]+") do add((item:gsub("^%s+", ""):gsub("%s+$", "")), p.used) end
       end
       if #entry.commissions > 0 then
         rows[#rows + 1] = { text = "COMMISSIONED/", heading = true }
-        for _, work in ipairs(sorted(entry.commissions)) do add(work) end
+        for _, w in ipairs(sorted(entry.commissions)) do add(w.work) end
       end
       for _, row in ipairs(rows) do
         if row.character and row.character.walk then rows.walkers = true end
@@ -530,13 +597,18 @@ function Credits.attach(mod, initialEntries)
       local c = row.character
       local used = {}
       if c and #c.used > 0 then union(used, c.used)
+      elseif row.used and #row.used > 0 then union(used, row.used)
       elseif #page.entry.used > 0 then union(used, page.entry.used)
       else
         for _, m in ipairs(page.entry.mods) do used[#used + 1] = m:upper() end
       end
       -- copies merge in hook order, so sort what is shown
       table.sort(used)
-      return { row = row, character = c, artist = page.entry.artist, used = used }
+      -- usedRows is set by drawDetail; until the first draw, one row (an
+      -- input handled before it must not do nil arithmetic, REQUESTS 1224)
+      local perRow = 2
+      for _, m in ipairs(used) do if Font.width(display(m)) > 72 then perRow = 1 end end
+      return { row = row, character = c, artist = page.entry.artist, used = used, usedRows = 1, perRow = perRow }
     end
 
     function state:update(_dt)
@@ -556,7 +628,7 @@ function Credits.attach(mod, initialEntries)
         return
       end
       if self.detail then
-        local rows = math.ceil(#self.detail.used / 2)
+        local rows = math.ceil(#self.detail.used / (self.detail.perRow or 2))
         if input:wasPressed("b") then self.detail, self.usedTop = nil, 0
         elseif input:wasPressed("up") then self.usedTop = math.max(0, self.usedTop - 1)
         elseif input:wasPressed("down") then
@@ -679,13 +751,15 @@ function Credits.attach(mod, initialEntries)
       local rows = math.max(1, math.floor((136 - y) / 16) + 1)
       if step == 8 then rows = 1 end
       d.usedRows = math.min(rows, USED_VISIBLE / 2)
+      -- v10: an entry wider than half the page ("THE TABLE (76)") puts one a row
+      local per = d.perRow or 2
       for r = 1, d.usedRows do
-        for col = 1, 2 do
-          local m = d.used[(state.usedTop + r - 1) * 2 + col]
-          if m then Font.draw(fit(m, 72), col == 1 and 8 or 88, y + (r - 1) * 16) end
+        for col = 1, per do
+          local m = d.used[(state.usedTop + r - 1) * per + col]
+          if m then Font.draw(fit(m, per == 1 and 144 or 72), col == 1 and 8 or 88, y + (r - 1) * 16) end
         end
       end
-      if (state.usedTop + d.usedRows) * 2 < #d.used then
+      if (state.usedTop + d.usedRows) * per < #d.used then
         Font.drawCode(mod.ui.Theme.moreArrow or 0xEE, 152, y + (d.usedRows - 1) * 16)
       end
     end
@@ -795,6 +869,12 @@ function Credits.attach(mod, initialEntries)
         desc = { DESC[1], DESC[2] }, creditsEntries = {} }
       rows[#rows + 1] = row
     end
+    -- v9 (REQUESTS 1431): each copy says which folder it is installed in. A
+    -- mod's id and its folder can differ (mods/World-Coronation-Series holds
+    -- coronation_series), and mod.find gives no path, so art is found under
+    -- the folder its own copy recorded, else mods/<id>.
+    row.creditsFolders = row.creditsFolders or {}
+    if type(mod.path) == "string" and mod.path ~= "" then row.creditsFolders[mod.id] = mod.path end
     if not row.creditsLib or row.creditsLib < LIB_VERSION then
       row.creditsLib = LIB_VERSION
       -- an older copy may have made the row with its own (too wide) wording
@@ -803,7 +883,11 @@ function Credits.attach(mod, initialEntries)
         local top = game.stack:top()
         if top and top.items and top.onClose then top:close() end
         -- Read the shared list at selection, after every hook has appended.
-        if not game.stack:top() then open(game, row.creditsEntries) end
+        -- v9 (REQUESTS 1222): on Gen 1 the START menu pops itself before this
+        -- runs and the overworld stays on the stack, so open over anything
+        -- that is not still a menu (v8 opened only over an empty stack).
+        top = game.stack:top()
+        if not (top and top.items) then open(game, row.creditsEntries, row.creditsFolders) end
       end
     end
     syncRow(row)
